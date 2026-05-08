@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import { persist } from 'zustand/middleware';
 import { enableMapSet } from 'immer';
 
 enableMapSet();
@@ -121,16 +122,18 @@ type GetFn = () => CircuitStore;
 
 const MAX_HISTORY = 50;
 
-export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) => ({
-  graph: emptyGraph(),
-  selection: defaultSelection(),
-  interaction: defaultInteraction(),
-  wireColor: '#22c55e',
+export const useStore = create<CircuitStore>()(
+  persist(
+    immer((set: SetFn, get: GetFn) => ({
+      graph: emptyGraph(),
+      selection: defaultSelection(),
+      interaction: defaultInteraction(),
+      wireColor: '#22c55e',
 
-  past:    [],
-  future:  [],
-  canUndo: false,
-  canRedo: false,
+      past:    [],
+      future:  [],
+      canUndo: false,
+      canRedo: false,
 
   addComponent: (kind, position) => {
     const prev = get().graph;
@@ -478,4 +481,14 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
       }
     });
   },
-})));
+})), {
+  name: 'logisim-circuit-storage',
+  partialize: (state) => ({
+    graph: state.graph,
+    past: state.past,
+    future: state.future,
+    canUndo: state.canUndo,
+    canRedo: state.canRedo,
+    wireColor: state.wireColor,
+  }),
+}));
