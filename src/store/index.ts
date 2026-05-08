@@ -24,11 +24,13 @@ interface SelectionState {
 }
 
 interface WireDrawState {
-  active:    boolean;
-  netId:     NetId | null;
-  startPin:  PinId | null;
-  startPos:  Vec2;   // grid position where drawing started
-  cursor:    Vec2;
+  active:     boolean;
+  netId:      NetId | null;
+  startPin:   PinId | null;
+  /** All committed anchor points (including the very first). Min 1 when active. */
+  waypoints:  Vec2[];
+  /** Current mouse cursor grid position */
+  cursor:     Vec2;
 }
 
 interface InteractionState {
@@ -56,6 +58,7 @@ interface CircuitStore {
   connectPins:       (pinA: PinId, pinB: PinId) => void;
   startWireDraw:     (from: Vec2, pinId?: PinId) => void;
   continueWire:      (to: Vec2) => void;
+  addWireAnchor:     (at: Vec2) => void;
   finishWire:        (to: Vec2, pinId?: PinId) => void;
   cancelWire:        () => void;
   splitWire:         (wireId: WireId, at: Vec2) => void;
@@ -78,7 +81,7 @@ interface CircuitStore {
 
 const emptyWireDraw = (): WireDrawState => ({
   active: false, netId: null, startPin: null,
-  startPos: { x: 0, y: 0 }, cursor: { x: 0, y: 0 },
+  waypoints: [], cursor: { x: 0, y: 0 },
 });
 
 const defaultInteraction = (): InteractionState => ({
@@ -176,7 +179,8 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
     if (!netId) netId = genNetId();
     set(s => {
       s.interaction.wireDraw = {
-        active: true, netId, startPin: pinId ?? null, startPos: from, cursor: from,
+        active: true, netId, startPin: pinId ?? null,
+        waypoints: [from], cursor: from,
       };
     });
   },
@@ -185,11 +189,28 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
     set(s => { s.interaction.wireDraw.cursor = to; });
   },
 
+  addWireAnchor: (at) => {
+    set(s => {
+      const wd = s.interaction.wireDraw;
+      if (!wd.active) return;
+      // Don't add a duplicate point
+      const last = wd.waypoints[wd.waypoints.length - 1];
+      if (last && last.x === at.x && last.y === at.y) return;
+      wd.waypoints.push(at);
+      wd.cursor = at;
+    });
+  },
+
   finishWire: (to, pinId) => {
     const wd = get().interaction.wireDraw;
     if (!wd.active || !wd.netId) return;
-    const from = wd.startPos;
-    if (from.x === to.x && from.y === to.y) return;
+
+    // Build the full waypoint chain including the final point
+    const allPts = [...wd.waypoints];
+    const last = allPts[allPts.length - 1];
+    if (!last || (last.x !== to.x || last.y !== to.y)) allPts.push(to);
+    // Need at least two distinct points
+    if (allPts.length < 2) { return; }
 
     let g = get().graph;
 
@@ -198,9 +219,20 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
       g = { ...g, nets: { ...g.nets, [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' } } };
     }
 
-    // Add wire with optional pin anchors for stickiness
-    const result = addWireToNet(g, wd.netId, from, to, wd.startPin ?? undefined, pinId);
-    g = result.graph;
+    // Add one wire segment per consecutive pair of waypoints
+    for (let i = 0; i + 1 < allPts.length; i++) {
+      const segFrom = allPts[i];
+      const segTo   = allPts[i + 1];
+      if (segFrom.x === segTo.x && segFrom.y === segTo.y) continue;
+      const isFirst = i === 0;
+      const isLast  = i === allPts.length - 2;
+      const result  = addWireToNet(
+        g, wd.netId, segFrom, segTo,
+        isFirst ? (wd.startPin ?? undefined) : undefined,
+        isLast  ? pinId                       : undefined,
+      );
+      g = result.graph;
+    }
 
     // Connect start pin to net
     if (wd.startPin) {
@@ -220,7 +252,6 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
       const ep = g.pins[pinId];
       if (ep) {
         if (ep.netId && ep.netId !== wd.netId) {
-          // Merge nets
           g = connectPins(g, wd.startPin ?? (g.nets[wd.netId]?.pinIds[0] as PinId), pinId);
         } else if (!ep.netId) {
           const net = g.nets[wd.netId];

@@ -53,7 +53,7 @@ export class CircuitRenderer {
   private hoveredComponentId: ComponentId | null = null;
   private hoveredWireId: WireId | null = null;
   private wireDrawCursor: Vec2 | null = null;
-  private wireDrawStart: Vec2 | null = null;
+  private wireDrawWaypoints: Vec2[] = [];
   private wireDrawActive = false;
   private selectionBox: { start: Vec2; end: Vec2 } | null = null;
   private viewport = { x: 0, y: 0, scale: 1 };
@@ -148,10 +148,10 @@ export class CircuitRenderer {
     this.dirtyGrid = true;
   }
 
-  setWireDraw(active: boolean, start: Vec2 | null, cursor: Vec2): void {
-    this.wireDrawActive = active;
-    this.wireDrawStart  = start;
-    this.wireDrawCursor = cursor;
+  setWireDraw(active: boolean, waypoints: Vec2[], cursor: Vec2): void {
+    this.wireDrawActive    = active;
+    this.wireDrawWaypoints = waypoints;
+    this.wireDrawCursor    = cursor;
     this.dirtyOverlay = true;
   }
 
@@ -384,30 +384,50 @@ export class CircuitRenderer {
     g.clear();
 
     // Live wire preview
-    if (this.wireDrawActive && this.wireDrawStart && this.wireDrawCursor) {
-      const from = this.wireDrawStart;
-      const to   = this.wireDrawCursor;
-      const pts  = orthoWaypoints(from, to);
+    if (this.wireDrawActive && this.wireDrawWaypoints.length > 0 && this.wireDrawCursor) {
+      const pts    = this.wireDrawWaypoints;
+      const cursor = this.wireDrawCursor;
 
       g.lineStyle(2, C.wireDrawing, 0.85);
-      g.moveTo(pts[0].x * GRID, pts[0].y * GRID);
-      for (let i = 1; i < pts.length; i++) {
-        g.lineTo(pts[i].x * GRID, pts[i].y * GRID);
+
+      // ── Draw each committed segment (waypoint[i] → waypoint[i+1]) ────────
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const segs = orthoWaypoints(pts[i], pts[i + 1]);
+        g.moveTo(segs[0].x * GRID, segs[0].y * GRID);
+        for (let k = 1; k < segs.length; k++) {
+          g.lineTo(segs[k].x * GRID, segs[k].y * GRID);
+        }
       }
 
-      // Corner dot at knee
-      if (pts.length === 3) {
+      // ── Live segment from last waypoint to cursor ─────────────────────────
+      const lastPt = pts[pts.length - 1];
+      const livePts = orthoWaypoints(lastPt, cursor);
+      g.moveTo(livePts[0].x * GRID, livePts[0].y * GRID);
+      for (let i = 1; i < livePts.length; i++) {
+        g.lineTo(livePts[i].x * GRID, livePts[i].y * GRID);
+      }
+
+      // Corner dot at live knee
+      if (livePts.length === 3) {
         g.lineStyle(0);
         g.beginFill(C.wireDrawing, 0.6);
-        g.drawCircle(pts[1].x * GRID, pts[1].y * GRID, 3);
+        g.drawCircle(livePts[1].x * GRID, livePts[1].y * GRID, 3);
         g.endFill();
         g.lineStyle(2, C.wireDrawing, 0.85);
       }
 
-      // Cursor dot
+      // ── Anchor dots at each committed waypoint ────────────────────────────
       g.lineStyle(0);
+      for (let i = 0; i < pts.length; i++) {
+        const r = i === 0 ? 4.5 : 4;  // slightly larger dot at origin
+        g.beginFill(C.wireDrawing, 1);
+        g.drawCircle(pts[i].x * GRID, pts[i].y * GRID, r);
+        g.endFill();
+      }
+
+      // Cursor dot
       g.beginFill(C.wireDrawing, 0.9);
-      g.drawCircle(to.x * GRID, to.y * GRID, 4);
+      g.drawCircle(cursor.x * GRID, cursor.y * GRID, 4);
       g.endFill();
     }
 

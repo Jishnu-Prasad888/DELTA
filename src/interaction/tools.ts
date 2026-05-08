@@ -162,18 +162,26 @@ export class SelectTool extends Tool {
 // ─── Wire Tool ────────────────────────────────────────────────────────────────
 export class WireTool extends Tool {
   onPointerDown(e: PointerEvent): void {
-    if (e.button === 1) return;
+    if (e.button !== 0) return;  // only left-click
     const world = this.canvasPoint(e);
     const grid  = this.gridPoint(e);
     const store = this.getStore();
     const pin   = this.hitTestPin(world.x, world.y);
 
-    if (store.interaction.wireDraw.active) {
-      const endPin = this.hitTestPin(world.x, world.y);
-      store.finishWire(endPin?.gridPos ?? grid, endPin?.pinId);
-    } else {
+    if (!store.interaction.wireDraw.active) {
+      // Start a new wire from this point / pin
       store.startWireDraw(pin?.gridPos ?? grid, pin?.pinId);
+      return;
     }
+
+    // Already drawing — check if we landed on a pin → finish
+    if (pin) {
+      store.finishWire(pin.gridPos, pin.pinId);
+      return;
+    }
+
+    // Otherwise add an anchor and keep going
+    store.addWireAnchor(grid);
   }
 
   onPointerMove(e: PointerEvent): void {
@@ -185,7 +193,15 @@ export class WireTool extends Tool {
   onPointerUp(_e: PointerEvent): void {}
 
   onKeyDown(e: KeyboardEvent): void {
-    if (e.key === 'Escape') this.getStore().cancelWire();
+    const store = this.getStore();
+    if (e.key === 'Escape') { store.cancelWire(); return; }
+    if (e.key === 'Enter' || e.key === 'Return') {
+      const wd = store.interaction.wireDraw;
+      if (wd.active) {
+        // Finish at the last cursor position
+        store.finishWire(wd.cursor);
+      }
+    }
   }
 }
 

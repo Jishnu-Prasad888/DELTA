@@ -45,7 +45,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       const wd    = state.interaction.wireDraw;
       const prevWd = prev.interaction.wireDraw;
       if (wd !== prevWd) {
-        renderer.setWireDraw(wd.active, wd.active ? wd.startPos : null, wd.cursor);
+        renderer.setWireDraw(wd.active, wd.active ? wd.waypoints : [], wd.cursor);
       }
 
       if (state.interaction.selectionBox !== prev.interaction.selectionBox) {
