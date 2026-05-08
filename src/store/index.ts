@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { immer } from 'zustand/middleware/immer';
+import { castDraft } from 'immer';
 import {
   type CircuitGraph, type ComponentId, type PinId, type NetId,
   type WireId, type GateKind, type Vec2,
@@ -79,23 +81,20 @@ const defaultSelection = (): SelectionState => ({
   hoveredWireId: null,
 });
 
-type SetFn = (fn: (s: CircuitStore) => void) => void;
-type GetFn = () => CircuitStore;
-
-export const useStore = create<CircuitStore>()((set: SetFn, get: GetFn) => ({
+export const useStore = create<CircuitStore>()(immer((set, get) => ({
   graph: emptyGraph(),
   selection: defaultSelection(),
   interaction: defaultInteraction(),
 
   addComponent: (kind, position) => {
     const result = addComponent(get().graph, kind, position);
-    set(s => { s.graph = result.graph; });
+    set(s => { s.graph = castDraft(result.graph); });
     return result.componentId;
   },
 
   removeSelected: () => {
     set(s => {
-      let g = s.graph;
+      let g: CircuitGraph = s.graph as CircuitGraph;
       for (const id of s.selection.selectedComponentIds) {
         g = removeComponent(g, id);
       }
@@ -111,14 +110,14 @@ export const useStore = create<CircuitStore>()((set: SetFn, get: GetFn) => ({
           }
         }
       }
-      s.graph = g;
+      s.graph = castDraft(g);
       s.selection.selectedComponentIds = new Set();
       s.selection.selectedWireIds = new Set();
     });
   },
 
   connectPins: (pinA, pinB) => {
-    set(s => { s.graph = connectPins(s.graph, pinA, pinB); });
+    set(s => { s.graph = castDraft(connectPins(s.graph as CircuitGraph, pinA, pinB)); });
   },
 
   startWireDraw: (from, pinId) => {
@@ -167,7 +166,7 @@ export const useStore = create<CircuitStore>()((set: SetFn, get: GetFn) => ({
     }
 
     set(s => {
-      s.graph = g;
+      s.graph = castDraft(g);
       s.interaction.wireDraw = { active: false, netId: null, startPin: null, segments: [], cursor: to };
     });
   },
@@ -177,7 +176,7 @@ export const useStore = create<CircuitStore>()((set: SetFn, get: GetFn) => ({
   },
 
   splitWire: (wireId, at) => {
-    set(s => { s.graph = splitWireOp(s.graph, wireId, at); });
+    set(s => { s.graph = castDraft(splitWireOp(s.graph as CircuitGraph, wireId, at)); });
   },
 
   selectComponent: (id, additive = false) => {
@@ -268,7 +267,7 @@ export const useStore = create<CircuitStore>()((set: SetFn, get: GetFn) => ({
       const comp = s.graph.components[id];
       if (!comp) return;
       const newComponents = { ...s.graph.components, [id]: { ...comp, position: pos } };
-      s.graph = { ...s.graph, components: newComponents };
+      s.graph = castDraft({ ...s.graph, components: newComponents });
     });
   },
 
@@ -277,10 +276,10 @@ export const useStore = create<CircuitStore>()((set: SetFn, get: GetFn) => ({
   },
 
   loadGraph: (graph) => {
-    set(s => { s.graph = graph; s.selection = defaultSelection(); s.interaction = defaultInteraction(); });
+    set(s => { s.graph = castDraft(graph); s.selection = defaultSelection(); s.interaction = defaultInteraction(); });
   },
 
   resetGraph: () => {
-    set(s => { s.graph = emptyGraph(); s.selection = defaultSelection(); s.interaction = defaultInteraction(); });
+    set(s => { s.graph = castDraft(emptyGraph()); s.selection = defaultSelection(); s.interaction = defaultInteraction(); });
   },
-}));
+})));

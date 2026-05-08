@@ -7,7 +7,6 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
   const rendererRef   = useRef<CircuitRenderer | null>(null);
   const toolMgrRef    = useRef<ToolManager | null>(null);
 
-  const store = useStore;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -20,7 +19,8 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     toolMgrRef.current = toolMgr;
 
     // Subscribe to store changes and push updates to renderer
-    const unsub = useStore.subscribe((state, prev) => {
+    let prev = useStore.getState();
+    const unsub = useStore.subscribe((state) => {
       if (state.graph !== prev.graph) {
         renderer.update(state.graph);
       }
@@ -64,6 +64,8 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       if (state.interaction.tool !== prev.interaction.tool) {
         toolMgr.setTool(state.interaction.tool);
       }
+
+      prev = state;
     });
 
     // Initial render
