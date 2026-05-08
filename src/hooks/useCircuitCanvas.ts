@@ -112,10 +112,21 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 function handleGlobalKeys(e: KeyboardEvent): void {
   if (e.target instanceof HTMLInputElement) return;
   const store = useStore.getState();
+
+  // Undo / Redo
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
+    e.preventDefault(); store.undo(); return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) {
+    e.preventDefault(); store.redo(); return;
+  }
+
   switch (e.key) {
     case 'v': case 'V': store.setTool('select'); break;
     case 'w': case 'W': store.setTool('wire');   break;
     case 'h': case 'H': store.setTool('pan');    break;
-    case 'Escape':       store.cancelWire(); store.clearSelection(); break;
+    // Delete selected items regardless of active tool
+    case 'Delete': case 'Backspace': store.removeSelected(); break;
+    case 'Escape': store.cancelWire(); store.clearSelection(); break;
   }
 }

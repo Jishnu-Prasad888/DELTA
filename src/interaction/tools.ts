@@ -41,8 +41,9 @@ export abstract class Tool {
 
   /** Hit-test against the routed (potentially bent) wire path */
   protected hitTestWire(worldX: number, worldY: number): WireId | null {
-    const { graph } = this.getStore();
-    const thresh = 6;
+    const { graph, interaction } = this.getStore();
+    // Scale threshold inversely with zoom so wires remain clickable when zoomed out
+    const thresh = 8 / interaction.viewport.scale;
     for (const wid in graph.wires) {
       const wire = graph.wires[wid as WireId];
       const { from, to } = wireEndpoints(graph, wire);

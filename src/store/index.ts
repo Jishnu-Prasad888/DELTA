@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import { enableMapSet } from 'immer';
+
+enableMapSet();
 import {
   type CircuitGraph, type ComponentId, type PinId, type NetId,
   type WireId, type GateKind, type Vec2,
@@ -42,6 +45,12 @@ interface CircuitStore {
   selection:   SelectionState;
   interaction: InteractionState;
 
+  // Undo / Redo
+  past:    CircuitGraph[];
+  future:  CircuitGraph[];
+  canUndo: boolean;
+  canRedo: boolean;
+
   addComponent:      (kind: GateKind, position: Vec2) => ComponentId;
   removeSelected:    () => void;
   connectPins:       (pinA: PinId, pinB: PinId) => void;
@@ -63,6 +72,8 @@ interface CircuitStore {
   endDrag:           () => void;
   loadGraph:         (graph: CircuitGraph) => void;
   resetGraph:        () => void;
+  undo:              () => void;
+  redo:              () => void;
 }
 
 const emptyWireDraw = (): WireDrawState => ({
@@ -89,20 +100,39 @@ const defaultSelection = (): SelectionState => ({
 type SetFn = (fn: (s: CircuitStore) => void) => void;
 type GetFn = () => CircuitStore;
 
+const MAX_HISTORY = 50;
+
 export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) => ({
   graph: emptyGraph(),
   selection: defaultSelection(),
   interaction: defaultInteraction(),
 
+  past:    [],
+  future:  [],
+  canUndo: false,
+  canRedo: false,
+
   addComponent: (kind, position) => {
-    const result = addComponent(get().graph, kind, position);
-    set(s => { s.graph = result.graph; });
+    const prev = get().graph;
+    const result = addComponent(prev, kind, position);
+    set(s => {
+      s.past = [...s.past.slice(-MAX_HISTORY + 1), prev];
+      s.future = [];
+      s.graph = result.graph;
+      s.canUndo = true;
+      s.canRedo = false;
+    });
     return result.componentId;
   },
 
   removeSelected: () => {
+    const prev = get().graph;
     set(s => {
       let g = s.graph;
+      const hadSelection =
+        s.selection.selectedComponentIds.size > 0 ||
+        s.selection.selectedWireIds.size > 0;
+      if (!hadSelection) return;
       for (const id of s.selection.selectedComponentIds) g = removeComponent(g, id);
       for (const wid of s.selection.selectedWireIds) {
         const wire = g.wires[wid];
@@ -116,14 +146,25 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
           }
         }
       }
+      s.past = [...s.past.slice(-MAX_HISTORY + 1), prev];
+      s.future = [];
       s.graph = g;
+      s.canUndo = true;
+      s.canRedo = false;
       s.selection.selectedComponentIds = new Set();
       s.selection.selectedWireIds = new Set();
     });
   },
 
   connectPins: (pinA, pinB) => {
-    set(s => { s.graph = connectPins(s.graph, pinA, pinB); });
+    const prev = get().graph;
+    set(s => {
+      s.past = [...s.past.slice(-MAX_HISTORY + 1), prev];
+      s.future = [];
+      s.graph = connectPins(s.graph, pinA, pinB);
+      s.canUndo = true;
+      s.canRedo = false;
+    });
   },
 
   startWireDraw: (from, pinId) => {
@@ -194,8 +235,13 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
       }
     }
 
+    const prevGraph = get().graph;
     set(s => {
+      s.past = [...s.past.slice(-MAX_HISTORY + 1), prevGraph];
+      s.future = [];
       s.graph = g;
+      s.canUndo = true;
+      s.canRedo = false;
       s.interaction.wireDraw = emptyWireDraw();
     });
   },
@@ -304,10 +350,58 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
   },
 
   loadGraph: (graph) => {
-    set(s => { s.graph = graph; s.selection = defaultSelection(); s.interaction = defaultInteraction(); });
+    const prev = get().graph;
+    set(s => {
+      s.past = [...s.past.slice(-MAX_HISTORY + 1), prev];
+      s.future = [];
+      s.graph = graph;
+      s.canUndo = true;
+      s.canRedo = false;
+      s.selection = defaultSelection();
+      s.interaction = defaultInteraction();
+    });
   },
 
   resetGraph: () => {
-    set(s => { s.graph = emptyGraph(); s.selection = defaultSelection(); s.interaction = defaultInteraction(); });
+    const prev = get().graph;
+    set(s => {
+      s.past = [...s.past.slice(-MAX_HISTORY + 1), prev];
+      s.future = [];
+      s.graph = emptyGraph();
+      s.canUndo = true;
+      s.canRedo = false;
+      s.selection = defaultSelection();
+      s.interaction = defaultInteraction();
+    });
+  },
+
+  undo: () => {
+    const { past, graph } = get();
+    if (past.length === 0) return;
+    const prev = past[past.length - 1];
+    const newPast = past.slice(0, -1);
+    set(s => {
+      s.future = [graph, ...s.future.slice(0, MAX_HISTORY - 1)];
+      s.past = newPast;
+      s.graph = prev;
+      s.canUndo = newPast.length > 0;
+      s.canRedo = true;
+      s.selection = defaultSelection();
+    });
+  },
+
+  redo: () => {
+    const { future, graph } = get();
+    if (future.length === 0) return;
+    const next = future[0];
+    const newFuture = future.slice(1);
+    set(s => {
+      s.past = [...s.past.slice(-MAX_HISTORY + 1), graph];
+      s.future = newFuture;
+      s.graph = next;
+      s.canUndo = true;
+      s.canRedo = newFuture.length > 0;
+      s.selection = defaultSelection();
+    });
   },
 })));

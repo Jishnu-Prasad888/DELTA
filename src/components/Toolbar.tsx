@@ -4,11 +4,19 @@ import { serializeGraph, deserializeGraph } from '../model/serialization';
 import { EXAMPLE_CIRCUIT } from '../model/example';
 
 export function Toolbar() {
-  const { resetGraph, loadGraph } = useStore(s => ({
-    resetGraph: s.resetGraph,
-    loadGraph:  s.loadGraph,
+  const { resetGraph, loadGraph, removeSelected, undo, redo } = useStore(s => ({
+    resetGraph:     s.resetGraph,
+    loadGraph:      s.loadGraph,
+    removeSelected: s.removeSelected,
+    undo:           s.undo,
+    redo:           s.redo,
   }));
-  const graph = useStore(s => s.graph);
+  const graph      = useStore(s => s.graph);
+  const canUndo    = useStore(s => s.canUndo);
+  const canRedo    = useStore(s => s.canRedo);
+  const selComps   = useStore(s => s.selection.selectedComponentIds);
+  const selWires   = useStore(s => s.selection.selectedWireIds);
+  const hasSelection = selComps.size > 0 || selWires.size > 0;
 
   const handleExport = useCallback(() => {
     const json = serializeGraph(graph, 'circuit');
@@ -67,6 +75,16 @@ export function Toolbar() {
         <ToolbarBtn onClick={resetGraph}    label="Clear"  danger />
       </div>
 
+      {/* Separator */}
+      <div className="w-px h-5 bg-border mx-1" />
+
+      {/* Edit actions */}
+      <div className="flex gap-1">
+        <ToolbarBtn onClick={undo}           label="↩ Undo"  disabled={!canUndo} />
+        <ToolbarBtn onClick={redo}           label="↪ Redo"  disabled={!canRedo} />
+        <ToolbarBtn onClick={removeSelected} label="⌫ Delete" danger disabled={!hasSelection} />
+      </div>
+
       {/* Stats */}
       <div className="ml-auto flex gap-4 text-xs font-mono text-slate-500">
         <span><span className="text-slate-400">{compCount}</span> components</span>
@@ -78,18 +96,20 @@ export function Toolbar() {
 }
 
 function ToolbarBtn({
-  onClick, label, danger,
-}: { onClick: () => void; label: string; danger?: boolean }) {
+  onClick, label, danger, disabled,
+}: { onClick: () => void; label: string; danger?: boolean; disabled?: boolean }) {
   return (
     <button
       onClick={onClick}
-      className={`px-2.5 py-1 rounded text-xs font-mono transition-colors ${
+      disabled={disabled}
+      className={`px-2.5 py-1 rounded text-xs font-mono transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
         danger
-          ? 'text-red-400 hover:bg-red-900/30 hover:text-red-300'
-          : 'text-slate-400 hover:bg-border hover:text-slate-200'
+          ? 'text-red-400 hover:bg-red-900/30 hover:text-red-300 disabled:hover:bg-transparent disabled:hover:text-red-400'
+          : 'text-slate-400 hover:bg-border hover:text-slate-200 disabled:hover:bg-transparent disabled:hover:text-slate-400'
       }`}
     >
       {label}
     </button>
   );
 }
+
