@@ -247,6 +247,7 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
         g, wd.netId, segFrom, segTo,
         isFirst ? (wd.startPin ?? undefined) : undefined,
         isLast  ? pinId                       : undefined,
+        get().wireColor,
       );
       g = result.graph;
     }
@@ -454,6 +455,27 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
   },
 
   setWireColor: (color) => {
-    set(s => { s.wireColor = color; });
+    const prev = get().graph;
+    set(s => {
+      s.wireColor = color;
+      if (s.selection.selectedWireIds.size > 0) {
+        let changed = false;
+        let g = s.graph;
+        for (const wid of s.selection.selectedWireIds) {
+          const w = g.wires[wid];
+          if (w && w.color !== color) {
+            g = { ...g, wires: { ...g.wires, [wid]: { ...w, color } } };
+            changed = true;
+          }
+        }
+        if (changed) {
+          s.past = [...s.past.slice(-MAX_HISTORY + 1), prev];
+          s.future = [];
+          s.graph = g;
+          s.canUndo = true;
+          s.canRedo = false;
+        }
+      }
+    });
   },
 })));

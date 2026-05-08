@@ -360,7 +360,10 @@ export class CircuitRenderer {
     const isSelected = this.selectedWireIds.has(id);
     const isHovered  = this.hoveredWireId === id;
     const net        = this.graph.nets[wire.netId];
-    const color      = isSelected ? C.wireSelected : isHovered ? this.wireColorHover : this.wireColorNum;
+    
+    const wireBaseColorNum = wire.color ? hexToNum(wire.color) : C.wire;
+    const wireHoverColorNum = wire.color ? lighten(wireBaseColorNum) : C.wireHover;
+    const color      = isSelected ? C.wireSelected : isHovered ? wireHoverColorNum : wireBaseColorNum;
     const lw         = isSelected || isHovered ? 3 : 2;
 
     const g = new PIXI.Graphics();

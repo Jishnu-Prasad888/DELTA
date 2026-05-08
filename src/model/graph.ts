@@ -166,6 +166,7 @@ export function addWireToNet(
   to: Vec2,
   fromPin?: PinId,
   toPin?: PinId,
+  color?: string,
 ): { graph: CircuitGraph; wireId: WireId } {
   let net = graph.nets[netId];
   if (!net) {
@@ -176,6 +177,7 @@ export function addWireToNet(
     id: wireId, netId, from, to,
     fromPin: fromPin ?? null,
     toPin:   toPin   ?? null,
+    color,
   };
   return {
     wireId,
@@ -226,8 +228,8 @@ export function splitWire(graph: CircuitGraph, wireId: WireId, splitPoint: Vec2)
 
   const junction: Junction = { id: jId, netId: wire.netId, position: splitPoint };
   // Split breaks pin anchors – first half keeps fromPin, second keeps toPin
-  const wire1: Wire = { id: wId1, netId: wire.netId, from: wire.from, to: splitPoint, fromPin: wire.fromPin, toPin: null };
-  const wire2: Wire = { id: wId2, netId: wire.netId, from: splitPoint, to: wire.to,   fromPin: null, toPin: wire.toPin };
+  const wire1: Wire = { id: wId1, netId: wire.netId, from: wire.from, to: splitPoint, fromPin: wire.fromPin, toPin: null, color: wire.color };
+  const wire2: Wire = { id: wId2, netId: wire.netId, from: splitPoint, to: wire.to,   fromPin: null, toPin: wire.toPin, color: wire.color };
 
   const updatedNet: Net = {
     ...net,

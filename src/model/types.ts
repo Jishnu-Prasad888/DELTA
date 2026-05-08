@@ -84,6 +84,7 @@ export interface Wire {
   readonly to: Vec2;
   readonly fromPin: PinId | null;
   readonly toPin:   PinId | null;
+  readonly color?:  string;
 }
 
 export interface Junction {
