@@ -55,6 +55,10 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       if (state.interaction.tool !== prev.interaction.tool) {
         toolMgr.setTool(state.interaction.tool);
       }
+
+      if (state.wireColor !== prev.wireColor) {
+        renderer.setWireColor(state.wireColor);
+      }
     });
 
     // Initial render

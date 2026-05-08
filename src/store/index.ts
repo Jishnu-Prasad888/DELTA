@@ -16,6 +16,20 @@ import { genNetId } from '../model/ids';
 
 export type ToolMode = 'select' | 'wire' | 'pan';
 
+export const WIRE_COLORS = [
+  { label: 'Green',   hex: '#22c55e' },
+  { label: 'Cyan',    hex: '#06b6d4' },
+  { label: 'Blue',    hex: '#3b82f6' },
+  { label: 'Violet',  hex: '#8b5cf6' },
+  { label: 'Pink',    hex: '#ec4899' },
+  { label: 'Orange',  hex: '#f97316' },
+  { label: 'Yellow',  hex: '#eab308' },
+  { label: 'Red',     hex: '#ef4444' },
+  { label: 'White',   hex: '#e2e8f0' },
+] as const;
+
+export type WireColorHex = typeof WIRE_COLORS[number]['hex'];
+
 interface SelectionState {
   selectedComponentIds: Set<ComponentId>;
   selectedWireIds:      Set<WireId>;
@@ -46,6 +60,7 @@ interface CircuitStore {
   graph:       CircuitGraph;
   selection:   SelectionState;
   interaction: InteractionState;
+  wireColor:   string;
 
   // Undo / Redo
   past:    CircuitGraph[];
@@ -77,6 +92,7 @@ interface CircuitStore {
   resetGraph:        () => void;
   undo:              () => void;
   redo:              () => void;
+  setWireColor:      (color: string) => void;
 }
 
 const emptyWireDraw = (): WireDrawState => ({
@@ -109,6 +125,7 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
   graph: emptyGraph(),
   selection: defaultSelection(),
   interaction: defaultInteraction(),
+  wireColor: '#22c55e',
 
   past:    [],
   future:  [],
@@ -434,5 +451,9 @@ export const useStore = create<CircuitStore>()(immer((set: SetFn, get: GetFn) =>
       s.canRedo = newFuture.length > 0;
       s.selection = defaultSelection();
     });
+  },
+
+  setWireColor: (color) => {
+    set(s => { s.wireColor = color; });
   },
 })));

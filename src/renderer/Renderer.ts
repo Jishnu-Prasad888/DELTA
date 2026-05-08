@@ -57,6 +57,10 @@ export class CircuitRenderer {
   private wireDrawActive = false;
   private selectionBox: { start: Vec2; end: Vec2 } | null = null;
   private viewport = { x: 0, y: 0, scale: 1 };
+  /** Current wire colour as a 0xRRGGBB number */
+  private wireColorNum: number = 0x22c55e;
+  /** Slightly brighter version of wireColorNum used for hover */
+  private wireColorHover: number = 0x86efac;
 
   constructor(canvas: HTMLCanvasElement) {
     this.app = new PIXI.Application({
@@ -157,6 +161,14 @@ export class CircuitRenderer {
 
   setSelectionBox(box: { start: Vec2; end: Vec2 } | null): void {
     this.selectionBox = box;
+    this.dirtyOverlay = true;
+  }
+
+  setWireColor(hex: string): void {
+    this.wireColorNum   = hexToNum(hex);
+    this.wireColorHover = lighten(this.wireColorNum);
+    // All wires need a repaint
+    for (const id in this.graph?.wires ?? {}) this.dirtyWires.add(id as WireId);
     this.dirtyOverlay = true;
   }
 
@@ -348,7 +360,7 @@ export class CircuitRenderer {
     const isSelected = this.selectedWireIds.has(id);
     const isHovered  = this.hoveredWireId === id;
     const net        = this.graph.nets[wire.netId];
-    const color      = isSelected ? C.wireSelected : isHovered ? C.wireHover : C.wire;
+    const color      = isSelected ? C.wireSelected : isHovered ? this.wireColorHover : this.wireColorNum;
     const lw         = isSelected || isHovered ? 3 : 2;
 
     const g = new PIXI.Graphics();
@@ -388,7 +400,7 @@ export class CircuitRenderer {
       const pts    = this.wireDrawWaypoints;
       const cursor = this.wireDrawCursor;
 
-      g.lineStyle(2, C.wireDrawing, 0.85);
+      g.lineStyle(2, this.wireColorNum, 0.85);
 
       // ── Draw each committed segment (waypoint[i] → waypoint[i+1]) ────────
       for (let i = 0; i + 1 < pts.length; i++) {
@@ -410,23 +422,23 @@ export class CircuitRenderer {
       // Corner dot at live knee
       if (livePts.length === 3) {
         g.lineStyle(0);
-        g.beginFill(C.wireDrawing, 0.6);
+        g.beginFill(this.wireColorNum, 0.6);
         g.drawCircle(livePts[1].x * GRID, livePts[1].y * GRID, 3);
         g.endFill();
-        g.lineStyle(2, C.wireDrawing, 0.85);
+        g.lineStyle(2, this.wireColorNum, 0.85);
       }
 
       // ── Anchor dots at each committed waypoint ────────────────────────────
       g.lineStyle(0);
       for (let i = 0; i < pts.length; i++) {
         const r = i === 0 ? 4.5 : 4;  // slightly larger dot at origin
-        g.beginFill(C.wireDrawing, 1);
+        g.beginFill(this.wireColorNum, 1);
         g.drawCircle(pts[i].x * GRID, pts[i].y * GRID, r);
         g.endFill();
       }
 
       // Cursor dot
-      g.beginFill(C.wireDrawing, 0.9);
+      g.beginFill(this.wireColorNum, 0.9);
       g.drawCircle(cursor.x * GRID, cursor.y * GRID, 4);
       g.endFill();
     }
@@ -466,4 +478,17 @@ export class CircuitRenderer {
   }
 
   destroy(): void { this.app.destroy(false, { children: true }); }
+}
+
+// ─── Colour helpers ─────────────────────────────────────────────────────────
+function hexToNum(hex: string): number {
+  return parseInt(hex.replace('#', ''), 16);
+}
+
+/** Make a colour about 40% lighter/brighter (used for hover state) */
+function lighten(num: number): number {
+  const r = Math.min(255, ((num >> 16) & 0xff) + 100);
+  const g = Math.min(255, ((num >>  8) & 0xff) + 100);
+  const b = Math.min(255,  (num        & 0xff)  + 100);
+  return (r << 16) | (g << 8) | b;
 }

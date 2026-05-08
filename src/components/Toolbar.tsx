@@ -1,21 +1,23 @@
 import React, { useCallback } from 'react';
-import { useStore } from '../store';
+import { useStore, WIRE_COLORS } from '../store';
 import { serializeGraph, deserializeGraph } from '../model/serialization';
 import { EXAMPLE_CIRCUIT } from '../model/example';
 
 export function Toolbar() {
-  const { resetGraph, loadGraph, removeSelected, undo, redo } = useStore(s => ({
+  const { resetGraph, loadGraph, removeSelected, undo, redo, setWireColor } = useStore(s => ({
     resetGraph:     s.resetGraph,
     loadGraph:      s.loadGraph,
     removeSelected: s.removeSelected,
     undo:           s.undo,
     redo:           s.redo,
+    setWireColor:   s.setWireColor,
   }));
   const graph      = useStore(s => s.graph);
   const canUndo    = useStore(s => s.canUndo);
   const canRedo    = useStore(s => s.canRedo);
   const selComps   = useStore(s => s.selection.selectedComponentIds);
   const selWires   = useStore(s => s.selection.selectedWireIds);
+  const wireColor  = useStore(s => s.wireColor);
   const hasSelection = selComps.size > 0 || selWires.size > 0;
 
   const handleExport = useCallback(() => {
@@ -85,6 +87,36 @@ export function Toolbar() {
         <ToolbarBtn onClick={removeSelected} label="⌫ Delete" danger disabled={!hasSelection} />
       </div>
 
+      {/* Separator */}
+      <div className="w-px h-5 bg-border mx-1" />
+
+      {/* Wire colour picker */}
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs font-mono text-slate-500 select-none">Wire</span>
+        {/* Active colour preview dot */}
+        <span
+          className="inline-block w-3 h-3 rounded-full border border-white/20 flex-shrink-0"
+          style={{ background: wireColor }}
+        />
+        {/* Colour chips */}
+        {WIRE_COLORS.map(({ hex, label }) => {
+          const active = wireColor === hex;
+          return (
+            <button
+              key={hex}
+              title={label}
+              onClick={() => setWireColor(hex)}
+              style={{ background: hex }}
+              className={`w-4 h-4 rounded-full transition-all duration-150 border-2 flex-shrink-0 ${
+                active
+                  ? 'border-white scale-125 shadow-lg'
+                  : 'border-transparent opacity-60 hover:opacity-100 hover:scale-110'
+              }`}
+            />
+          );
+        })}
+      </div>
+
       {/* Stats */}
       <div className="ml-auto flex gap-4 text-xs font-mono text-slate-500">
         <span><span className="text-slate-400">{compCount}</span> components</span>
@@ -112,4 +144,3 @@ function ToolbarBtn({
     </button>
   );
 }
-
