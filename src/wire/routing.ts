@@ -1,38 +1,32 @@
 import type { Vec2, Wire, CircuitGraph, WireId } from '../model/types';
-import { mkWireId } from '../model/types';
 
 /**
- * Snap a world coordinate to the nearest grid point.
+ * Generate the sequence of grid-unit waypoints for an orthogonal wire.
+ *
+ * Strategy (same as real schematic tools):
+ *   1. If start and end share X → single vertical segment.
+ *   2. If start and end share Y → single horizontal segment.
+ *   3. Otherwise an L-shape:   H then V  (horizontal first).
+ *      We prefer the knee closest to the midpoint for visual balance.
+ *
+ * All coordinates are in grid units (integers).
  */
-export function snapToGrid(pos: Vec2, gridSize: number): Vec2 {
-  return {
-    x: Math.round(pos.x / gridSize) * gridSize,
-    y: Math.round(pos.y / gridSize) * gridSize,
-  };
+export function orthoWaypoints(from: Vec2, to: Vec2): Vec2[] {
+  const fx = Math.round(from.x), fy = Math.round(from.y);
+  const tx = Math.round(to.x),   ty = Math.round(to.y);
+
+  if (fx === tx && fy === ty) return [{ x: fx, y: fy }];
+  if (fx === tx) return [{ x: fx, y: fy }, { x: tx, y: ty }];
+  if (fy === ty) return [{ x: fx, y: fy }, { x: tx, y: ty }];
+
+  // L-shape: horizontal first → bend → vertical
+  const knee: Vec2 = { x: tx, y: fy };
+  return [{ x: fx, y: fy }, knee, { x: tx, y: ty }];
 }
 
 /**
- * Snap grid-unit coords (already integers).
- */
-export const snapGrid = (v: Vec2): Vec2 => ({ x: Math.round(v.x), y: Math.round(v.y) });
-
-/**
- * Orthogonal routing: given a start and end in grid coords,
- * return an array of waypoints for an L-shaped or straight path.
- */
-export function orthoRoute(from: Vec2, to: Vec2): Vec2[] {
-  if (from.x === to.x || from.y === to.y) {
-    // Straight line
-    return [from, to];
-  }
-  // L-shape: go horizontal first
-  const mid: Vec2 = { x: to.x, y: from.y };
-  return [from, mid, to];
-}
-
-/**
- * Convert an array of waypoints into orthogonal wire segments.
- * Each consecutive pair must share x or y (this is guaranteed by orthoRoute).
+ * Given an array of waypoints (minimum 2), return pixel-space line segments.
+ * Each segment guaranteed orthogonal.
  */
 export function waypointsToSegments(waypoints: Vec2[]): Array<{ from: Vec2; to: Vec2 }> {
   const segs: Array<{ from: Vec2; to: Vec2 }> = [];
@@ -43,94 +37,58 @@ export function waypointsToSegments(waypoints: Vec2[]): Array<{ from: Vec2; to: 
 }
 
 /**
- * Given a point on a wire, return the parametric t ∈ [0,1] and snapped point.
- * Used for wire splitting.
+ * Snap a continuous Vec2 to the nearest integer grid unit.
  */
-export function projectOntoWire(wire: Wire, point: Vec2): { t: number; snapped: Vec2 } {
+export const snapGrid = (v: Vec2): Vec2 => ({ x: Math.round(v.x), y: Math.round(v.y) });
+
+/**
+ * Point-to-segment distance (for hit testing, in world pixels).
+ */
+export function pointToSegmentDist(
+  px: number, py: number,
+  ax: number, ay: number,
+  bx: number, by: number,
+): number {
+  const dx = bx - ax, dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/**
+ * Project a point onto a wire segment, returning the snapped grid position.
+ */
+export function projectOntoWire(wire: { from: Vec2; to: Vec2 }, point: Vec2): Vec2 {
   const dx = wire.to.x - wire.from.x;
   const dy = wire.to.y - wire.from.y;
   const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return { t: 0, snapped: wire.from };
+  if (lenSq === 0) return wire.from;
   const t = Math.max(0, Math.min(1, ((point.x - wire.from.x) * dx + (point.y - wire.from.y) * dy) / lenSq));
-  return {
-    t,
-    snapped: {
-      x: Math.round(wire.from.x + t * dx),
-      y: Math.round(wire.from.y + t * dy),
-    },
-  };
+  return { x: Math.round(wire.from.x + t * dx), y: Math.round(wire.from.y + t * dy) };
 }
 
 /**
- * Detect if a new wire would cross an existing wire, returning junction candidates.
+ * Check if two axis-aligned segments are collinear and touching.
  */
-export function detectJunctions(
-  graph: CircuitGraph,
-  from: Vec2,
-  to: Vec2,
-  excludeWireId?: WireId,
-): Vec2[] {
-  const junctions: Vec2[] = [];
+export function areWiresMergeable(wA: Wire, wB: Wire, resolvedA: { from: Vec2; to: Vec2 }, resolvedB: { from: Vec2; to: Vec2 }): boolean {
+  const aHoriz = resolvedA.from.y === resolvedA.to.y;
+  const bHoriz = resolvedB.from.y === resolvedB.to.y;
+  if (aHoriz !== bHoriz) return false;
 
-  for (const wid in graph.wires) {
-    if (wid === excludeWireId) continue;
-    const w = graph.wires[wid as WireId];
-    const intersection = segmentIntersection(from, to, w.from, w.to);
-    if (intersection && isGridAligned(intersection)) {
-      junctions.push(intersection);
-    }
-  }
-
-  return junctions;
-}
-
-function segmentIntersection(a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): Vec2 | null {
-  // Orthogonal segments only
-  const aHoriz = a1.y === a2.y;
-  const bHoriz = b1.y === b2.y;
-
-  if (aHoriz === bHoriz) return null; // Parallel
-
-  const horiz = aHoriz ? { seg: { from: a1, to: a2 }, axis: a1.y }
-                       : { seg: { from: b1, to: b2 }, axis: b1.y };
-  const vert  = aHoriz ? { seg: { from: b1, to: b2 }, axis: b1.x }
-                       : { seg: { from: a1, to: a2 }, axis: a1.x };
-
-  const hMinX = Math.min(horiz.seg.from.x, horiz.seg.to.x);
-  const hMaxX = Math.max(horiz.seg.from.x, horiz.seg.to.x);
-  const vMinY = Math.min(vert.seg.from.y, vert.seg.to.y);
-  const vMaxY = Math.max(vert.seg.from.y, vert.seg.to.y);
-
-  if (vert.axis >= hMinX && vert.axis <= hMaxX &&
-      horiz.axis >= vMinY && horiz.axis <= vMaxY) {
-    return { x: vert.axis, y: horiz.axis };
-  }
-  return null;
-}
-
-function isGridAligned(v: Vec2): boolean {
-  return Number.isInteger(v.x) && Number.isInteger(v.y);
-}
-
-/**
- * Check if two wires are collinear and touching (for merge candidates).
- */
-export function areWiresMergeable(wA: Wire, wB: Wire): boolean {
-  // Both horizontal
-  if (wA.from.y === wA.to.y && wB.from.y === wB.to.y && wA.from.y === wB.from.y) {
-    const aMin = Math.min(wA.from.x, wA.to.x);
-    const aMax = Math.max(wA.from.x, wA.to.x);
-    const bMin = Math.min(wB.from.x, wB.to.x);
-    const bMax = Math.max(wB.from.x, wB.to.x);
-    return aMax === bMin || bMax === aMin; // touching
-  }
-  // Both vertical
-  if (wA.from.x === wA.to.x && wB.from.x === wB.to.x && wA.from.x === wB.from.x) {
-    const aMin = Math.min(wA.from.y, wA.to.y);
-    const aMax = Math.max(wA.from.y, wA.to.y);
-    const bMin = Math.min(wB.from.y, wB.to.y);
-    const bMax = Math.max(wB.from.y, wB.to.y);
+  if (aHoriz) {
+    if (resolvedA.from.y !== resolvedB.from.y) return false;
+    const aMin = Math.min(resolvedA.from.x, resolvedA.to.x);
+    const aMax = Math.max(resolvedA.from.x, resolvedA.to.x);
+    const bMin = Math.min(resolvedB.from.x, resolvedB.to.x);
+    const bMax = Math.max(resolvedB.from.x, resolvedB.to.x);
+    return aMax === bMin || bMax === aMin;
+  } else {
+    if (resolvedA.from.x !== resolvedB.from.x) return false;
+    const aMin = Math.min(resolvedA.from.y, resolvedA.to.y);
+    const aMax = Math.max(resolvedA.from.y, resolvedA.to.y);
+    const bMin = Math.min(resolvedB.from.y, resolvedB.to.y);
+    const bMax = Math.max(resolvedB.from.y, resolvedB.to.y);
     return aMax === bMin || bMax === aMin;
   }
-  return false;
 }

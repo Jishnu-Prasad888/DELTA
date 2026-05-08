@@ -4,11 +4,8 @@ import {
   type GateKind, type Vec2,
   COMPONENT_DEFS, emptyGraph,
 } from './types';
-import {
-  genComponentId, genPinId, genNetId, genWireId, genJunctionId,
-} from './ids';
+import { genComponentId, genPinId, genNetId, genWireId, genJunctionId } from './ids';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 function omitKey<T>(obj: Record<string, T>, key: string): Record<string, T> {
   const next = { ...obj };
   delete next[key];
@@ -35,10 +32,7 @@ export function addComponent(
   }));
 
   const component: Component = {
-    id: componentId,
-    kind,
-    position,
-    rotation: 0,
+    id: componentId, kind, position, rotation: 0,
     pinIds: newPins.map(p => p.id),
   };
 
@@ -57,10 +51,7 @@ export function addComponent(
 }
 
 // ─── removeComponent ──────────────────────────────────────────────────────────
-export function removeComponent(
-  graph: CircuitGraph,
-  componentId: ComponentId,
-): CircuitGraph {
+export function removeComponent(graph: CircuitGraph, componentId: ComponentId): CircuitGraph {
   const comp = graph.components[componentId];
   if (!comp) return graph;
 
@@ -81,11 +72,7 @@ export function removeComponent(
 }
 
 // ─── connectPins ──────────────────────────────────────────────────────────────
-export function connectPins(
-  graph: CircuitGraph,
-  pinAId: PinId,
-  pinBId: PinId,
-): CircuitGraph {
+export function connectPins(graph: CircuitGraph, pinAId: PinId, pinBId: PinId): CircuitGraph {
   const pinA = graph.pins[pinAId];
   const pinB = graph.pins[pinBId];
   if (!pinA || !pinB) return graph;
@@ -132,12 +119,16 @@ function mergeNets(g: CircuitGraph, keepId: NetId, mergeId: NetId): CircuitGraph
 
   const updatedPins = { ...g.pins } as Record<string, Pin>;
   for (const pid of merge.pinIds) updatedPins[pid] = { ...updatedPins[pid], netId: keepId };
-
   const updatedWires = { ...g.wires } as Record<string, Wire>;
   for (const wid of merge.wireIds) updatedWires[wid] = { ...updatedWires[wid], netId: keepId };
 
   const nets = omitKey({ ...g.nets, [keepId]: merged } as Record<string, Net>, mergeId);
-  return { ...g, nets: nets as CircuitGraph['nets'], pins: updatedPins as CircuitGraph['pins'], wires: updatedWires as CircuitGraph['wires'] };
+  return {
+    ...g,
+    nets: nets as CircuitGraph['nets'],
+    pins: updatedPins as CircuitGraph['pins'],
+    wires: updatedWires as CircuitGraph['wires'],
+  };
 }
 
 function disconnectPinFromNet(g: CircuitGraph, pinId: PinId, netId: NetId): CircuitGraph {
@@ -167,19 +158,25 @@ function disconnectPinFromNet(g: CircuitGraph, pinId: PinId, netId: NetId): Circ
   };
 }
 
-// ─── addWireToNet ─────────────────────────────────────────────────────────────
+// ─── addWireToNet (free-draw, no pin anchors) ─────────────────────────────────
 export function addWireToNet(
   graph: CircuitGraph,
   netId: NetId,
   from: Vec2,
   to: Vec2,
+  fromPin?: PinId,
+  toPin?: PinId,
 ): { graph: CircuitGraph; wireId: WireId } {
   let net = graph.nets[netId];
   if (!net) {
     net = { id: netId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' };
   }
   const wireId = genWireId();
-  const wire: Wire = { id: wireId, netId, from, to };
+  const wire: Wire = {
+    id: wireId, netId, from, to,
+    fromPin: fromPin ?? null,
+    toPin:   toPin   ?? null,
+  };
   return {
     wireId,
     graph: {
@@ -190,12 +187,34 @@ export function addWireToNet(
   };
 }
 
-// ─── splitWire ────────────────────────────────────────────────────────────────
-export function splitWire(
+// ─── connectPinsWithWire – sticky pin-to-pin wire ────────────────────────────
+export function connectPinsWithWire(
   graph: CircuitGraph,
-  wireId: WireId,
-  splitPoint: Vec2,
+  fromPinId: PinId,
+  toPinId: PinId,
 ): CircuitGraph {
+  // First ensure the two pins are on the same net
+  let g = connectPins(graph, fromPinId, toPinId);
+
+  const pin = g.pins[fromPinId];
+  if (!pin?.netId) return g;
+  const netId = pin.netId;
+
+  // Compute current positions for the stored from/to
+  const comp1 = g.components[g.pins[fromPinId].componentId];
+  const comp2 = g.components[g.pins[toPinId].componentId];
+  const offset1 = g.pins[fromPinId].localOffset;
+  const offset2 = g.pins[toPinId].localOffset;
+
+  const from: Vec2 = { x: comp1.position.x + offset1.x, y: comp1.position.y + offset1.y };
+  const to:   Vec2 = { x: comp2.position.x + offset2.x, y: comp2.position.y + offset2.y };
+
+  const result = addWireToNet(g, netId, from, to, fromPinId, toPinId);
+  return result.graph;
+}
+
+// ─── splitWire ────────────────────────────────────────────────────────────────
+export function splitWire(graph: CircuitGraph, wireId: WireId, splitPoint: Vec2): CircuitGraph {
   const wire = graph.wires[wireId];
   if (!wire) return graph;
   const net = graph.nets[wire.netId];
@@ -206,8 +225,9 @@ export function splitWire(
   const wId2 = genWireId();
 
   const junction: Junction = { id: jId, netId: wire.netId, position: splitPoint };
-  const wire1: Wire = { id: wId1, netId: wire.netId, from: wire.from, to: splitPoint };
-  const wire2: Wire = { id: wId2, netId: wire.netId, from: splitPoint, to: wire.to };
+  // Split breaks pin anchors – first half keeps fromPin, second keeps toPin
+  const wire1: Wire = { id: wId1, netId: wire.netId, from: wire.from, to: splitPoint, fromPin: wire.fromPin, toPin: null };
+  const wire2: Wire = { id: wId2, netId: wire.netId, from: splitPoint, to: wire.to,   fromPin: null, toPin: wire.toPin };
 
   const updatedNet: Net = {
     ...net,
@@ -215,10 +235,7 @@ export function splitWire(
     junctionIds: [...net.junctionIds, jId],
   };
 
-  const wires = omitKey(
-    { ...graph.wires, [wId1]: wire1, [wId2]: wire2 } as Record<string, Wire>,
-    wireId,
-  );
+  const wires = omitKey({ ...graph.wires, [wId1]: wire1, [wId2]: wire2 } as Record<string, Wire>, wireId);
 
   return {
     ...graph,

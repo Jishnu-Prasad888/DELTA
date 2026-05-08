@@ -8,7 +8,7 @@ export function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { rendererRef } = useCircuitCanvas(canvasRef);
   const addComponent = useStore(s => s.addComponent);
-  const { tool } = useStore(s => ({ tool: s.interaction.tool }));
+  const tool    = useStore(s => s.interaction.tool);
   const viewport = useStore(s => s.interaction.viewport);
 
   const onDragOver = useCallback((e: React.DragEvent) => {
@@ -20,22 +20,22 @@ export function Canvas() {
     e.preventDefault();
     const kind = e.dataTransfer.getData('component-kind') as GateKind;
     if (!kind) return;
-
     const renderer = rendererRef.current;
     if (!renderer) return;
-
-    const rect   = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const rect  = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const worldX = (e.clientX - rect.left - viewport.x) / viewport.scale;
     const worldY = (e.clientY - rect.top  - viewport.y) / viewport.scale;
-    const gx = Math.round(worldX / GRID);
-    const gy = Math.round(worldY / GRID);
-
-    addComponent(kind, { x: gx, y: gy });
+    addComponent(kind, { x: Math.round(worldX / GRID), y: Math.round(worldY / GRID) });
   }, [addComponent, viewport, rendererRef]);
 
+  // Suppress browser's scroll/autoscroll on middle-click
+  const onMouseDown = useCallback((e: React.MouseEvent) => {
+    if (e.button === 1) e.preventDefault();
+  }, []);
+
   const cursorClass =
-    tool === 'pan'    ? 'cursor-grab active:cursor-grabbing' :
-    tool === 'wire'   ? 'cursor-crosshair' :
+    tool === 'pan'  ? 'cursor-grab active:cursor-grabbing' :
+    tool === 'wire' ? 'cursor-crosshair' :
     'cursor-default';
 
   return (
@@ -48,6 +48,7 @@ export function Canvas() {
         ref={canvasRef}
         className="absolute inset-0 w-full h-full"
         style={{ display: 'block' }}
+        onMouseDown={onMouseDown}
       />
       <ToolHint tool={tool} />
     </div>
@@ -56,12 +57,12 @@ export function Canvas() {
 
 function ToolHint({ tool }: { tool: string }) {
   const hints: Record<string, string> = {
-    select: 'Click to select · Drag to move · Shift+click multi-select · Del to delete',
-    wire:   'Click to start wire · Click pin/grid to place · Esc to cancel',
-    pan:    'Drag to pan · Scroll to zoom',
+    select: 'Click/drag to select · Drag component to move (wires follow) · Del to delete',
+    wire:   'Click pin to start · Click to route · Esc to cancel · Middle-drag to pan',
+    pan:    'Drag to pan · Scroll to zoom · Middle-mouse also pans in any tool',
   };
   return (
-    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-panel/90 backdrop-blur rounded-full border border-border text-xs font-mono text-slate-400 pointer-events-none select-none">
+    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-panel/90 backdrop-blur rounded-full border border-border text-xs font-mono text-slate-400 pointer-events-none select-none whitespace-nowrap">
       {hints[tool] ?? ''}
     </div>
   );
