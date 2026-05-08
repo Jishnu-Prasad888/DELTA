@@ -482,7 +482,7 @@ export const useStore = create<CircuitStore>()(
     });
   },
 })), {
-  name: 'logisim-circuit-storage',
+  name: 'delta-circuit-storage',
   partialize: (state) => ({
     graph: state.graph,
     past: state.past,

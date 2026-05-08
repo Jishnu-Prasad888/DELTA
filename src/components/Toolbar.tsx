@@ -66,7 +66,7 @@ export function Toolbar() {
     <header className="flex items-center h-10 px-3 bg-panel border-b border-border flex-shrink-0 gap-3">
       {/* Logo */}
       <span className="font-mono text-sm font-semibold text-accent tracking-tight mr-2">
-        ◈ LogiSim<span className="text-slate-500 font-normal">·ts</span>
+        ◈ DELTA
       </span>
 
       {/* Actions */}
