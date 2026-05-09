@@ -1,9 +1,9 @@
 import * as PIXI from 'pixi.js';
 import type {
   CircuitGraph, Component, Wire,
-  ComponentId, WireId, Vec2,
+  ComponentId, WireId, PinId, Vec2,
 } from '../model/types';
-import { COMPONENT_DEFS, wireEndpoints } from '../model/types';
+import { getComponentDef, wireEndpoints } from '../model/types';
 import { orthoWaypoints } from '../wire/routing';
 
 export const GRID = 24;
@@ -11,7 +11,7 @@ export const GRID = 24;
 const C = {
   grid:              0x1e2330,
   gridMajor:         0x2a3045,
-  component:         0x1e2a3a,
+  component:         0x1a2235,
   componentBorder:   0x3b82f6,
   componentSelected: 0xf59e0b,
   componentHover:    0x60a5fa,
@@ -19,11 +19,14 @@ const C = {
   wireSelected:      0xf59e0b,
   wireHover:         0x86efac,
   wireDrawing:       0x4ade80,
-  pin:               0x64748b,
+  pin:               0x475569,
   pinConnected:      0x22c55e,
+  pinHover:          0xfbbf24,   // gold – shown when wire tool near a pin
+  pinSnap:           0xfde68a,   // bright snap ring
   junction:          0x22c55e,
   text:              0xe2e8f0,
   selBox:            0x3b82f6,
+  bg:                0x0d0f14,
 } as const;
 
 interface Layers {
@@ -51,22 +54,21 @@ export class CircuitRenderer {
   private selectedComponentIds = new Set<ComponentId>();
   private selectedWireIds      = new Set<WireId>();
   private hoveredComponentId: ComponentId | null = null;
-  private hoveredWireId: WireId | null = null;
-  private wireDrawCursor: Vec2 | null = null;
-  private wireDrawWaypoints: Vec2[] = [];
+  private hoveredWireId:      WireId | null = null;
+  private hoveredPinId:       PinId | null = null;
+  private wireDrawCursor:     Vec2 | null = null;
+  private wireDrawWaypoints:  Vec2[] = [];
   private wireDrawActive = false;
   private selectionBox: { start: Vec2; end: Vec2 } | null = null;
   private viewport = { x: 0, y: 0, scale: 1 };
-  /** Current wire colour as a 0xRRGGBB number */
-  private wireColorNum: number = 0x22c55e;
-  /** Slightly brighter version of wireColorNum used for hover */
+  private wireColorNum:  number = 0x22c55e;
   private wireColorHover: number = 0x86efac;
 
   constructor(canvas: HTMLCanvasElement) {
     this.app = new PIXI.Application({
       view: canvas,
       resizeTo: canvas.parentElement!,
-      backgroundColor: 0x0d0f14,
+      backgroundColor: C.bg,
       antialias: true,
       autoDensity: true,
       resolution: window.devicePixelRatio || 1,
@@ -100,7 +102,6 @@ export class CircuitRenderer {
       const cid = id as ComponentId;
       if (graph.components[cid] !== prev.components[cid]) {
         this.dirtyComponents.add(cid);
-        // Any wire whose fromPin/toPin belongs to this component also needs redraw
         for (const wid in graph.wires) {
           const w = graph.wires[wid as WireId];
           const fp = w.fromPin ? graph.pins[w.fromPin] : null;
@@ -144,6 +145,13 @@ export class CircuitRenderer {
     this.hoveredWireId = wireId;
   }
 
+  setHoveredPin(pinId: PinId | null): void {
+    if (this.hoveredPinId !== pinId) {
+      this.hoveredPinId = pinId;
+      this.dirtyOverlay = true;
+    }
+  }
+
   setViewport(x: number, y: number, scale: number): void {
     this.viewport = { x, y, scale };
     this.world.x = x;
@@ -167,7 +175,6 @@ export class CircuitRenderer {
   setWireColor(hex: string): void {
     this.wireColorNum   = hexToNum(hex);
     this.wireColorHover = lighten(this.wireColorNum);
-    // All wires need a repaint
     for (const id in this.graph?.wires ?? {}) this.dirtyWires.add(id as WireId);
     this.dirtyOverlay = true;
   }
@@ -210,7 +217,7 @@ export class CircuitRenderer {
     const g = this.layers.grid;
     g.clear();
     const screen = this.app.screen;
-    const inv = 1 / this.viewport.scale;
+    const inv    = 1 / this.viewport.scale;
     const left   = -this.viewport.x * inv;
     const top    = -this.viewport.y * inv;
     const right  = left + screen.width  * inv;
@@ -220,12 +227,12 @@ export class CircuitRenderer {
 
     for (let x = sx; x <= right; x += GRID) {
       const major = (x / GRID) % 5 === 0;
-      g.lineStyle(major ? 0.5 : 0.3, major ? C.gridMajor : C.grid, 1);
+      g.lineStyle(major ? 0.5 : 0.25, major ? C.gridMajor : C.grid, 1);
       g.moveTo(x, top); g.lineTo(x, bottom);
     }
     for (let y = sy; y <= bottom; y += GRID) {
       const major = (y / GRID) % 5 === 0;
-      g.lineStyle(major ? 0.5 : 0.3, major ? C.gridMajor : C.grid, 1);
+      g.lineStyle(major ? 0.5 : 0.25, major ? C.gridMajor : C.grid, 1);
       g.moveTo(left, y); g.lineTo(right, y);
     }
   }
@@ -254,7 +261,9 @@ export class CircuitRenderer {
 
   private buildComponentGfx(comp: Component, selected: boolean, hovered: boolean): PIXI.Container {
     const container = new PIXI.Container();
-    const def = COMPONENT_DEFS[comp.kind];
+    const def = getComponentDef(comp.kind);
+    if (!def) return container;
+
     const pw = def.width  * GRID;
     const ph = def.height * GRID;
     container.x = comp.position.x * GRID;
@@ -264,7 +273,7 @@ export class CircuitRenderer {
     const g = new PIXI.Graphics();
     const border = selected ? C.componentSelected : hovered ? C.componentHover : C.componentBorder;
     g.lineStyle(selected ? 2.5 : 1.5, border, 1);
-    g.beginFill(C.component, 0.95);
+    g.beginFill(C.component, 0.97);
 
     switch (comp.kind) {
       case 'AND':    this.drawAndGate(g, pw, ph);    break;
@@ -273,30 +282,59 @@ export class CircuitRenderer {
       case 'INPUT':  this.drawInputGate(g, pw, ph);  break;
       case 'OUTPUT': this.drawOutputGate(g, pw, ph); break;
       case 'CLOCK':  this.drawClockGate(g, pw, ph);  break;
-      default:       g.drawRoundedRect(0, 0, pw, ph, 4);
+      default:       this.drawCustomGate(g, pw, ph, def.inputs.length, def.outputs.length); break;
     }
     g.endFill();
     container.addChild(g);
 
     // Label
-    const label = new PIXI.Text(comp.label ?? comp.kind, {
-      fontFamily: 'JetBrains Mono', fontSize: 9, fill: C.text, align: 'center',
+    const labelText = comp.label ?? comp.kind;
+    const fontSize  = Math.min(10, Math.max(7, pw / (labelText.length * 0.75)));
+    const label = new PIXI.Text(labelText, {
+      fontFamily: 'JetBrains Mono, monospace',
+      fontSize,
+      fill: C.text,
+      align: 'center',
     });
     label.x = pw / 2 - label.width / 2;
     label.y = ph / 2 - label.height / 2;
     container.addChild(label);
 
-    // Pin dots
+    // Pin dots + pin name labels
     const allPins = [...def.inputs, ...def.outputs];
     for (let i = 0; i < allPins.length; i++) {
       const pd  = allPins[i];
       const pid = comp.pinIds[i];
       const connected = pid ? !!this.graph.pins[pid]?.netId : false;
+      const isHovPin  = pid === this.hoveredPinId;
+
       const pg = new PIXI.Graphics();
-      pg.beginFill(connected ? C.pinConnected : C.pin, 1);
-      pg.drawCircle(pd.offsetX * GRID, pd.offsetY * GRID, 3.5);
-      pg.endFill();
+
+      if (isHovPin) {
+        // Snap ring
+        pg.lineStyle(2, C.pinSnap, 0.9);
+        pg.beginFill(C.pinHover, 1);
+        pg.drawCircle(pd.offsetX * GRID, pd.offsetY * GRID, 5.5);
+        pg.endFill();
+      } else {
+        pg.beginFill(connected ? C.pinConnected : C.pin, 1);
+        pg.drawCircle(pd.offsetX * GRID, pd.offsetY * GRID, connected ? 4 : 3.5);
+        pg.endFill();
+      }
       container.addChild(pg);
+
+      // Pin name (small, near the dot)
+      const pinLabel = new PIXI.Text(pd.name, {
+        fontFamily: 'JetBrains Mono, monospace',
+        fontSize: 7,
+        fill: 0x64748b,
+      });
+      const isOutput = i >= def.inputs.length;
+      pinLabel.x = isOutput
+        ? pd.offsetX * GRID - pinLabel.width - 3
+        : pd.offsetX * GRID + 5;
+      pinLabel.y = pd.offsetY * GRID - pinLabel.height / 2;
+      container.addChild(pinLabel);
     }
 
     return container;
@@ -337,6 +375,12 @@ export class CircuitRenderer {
     g.lineTo(s * 3, cy + 4); g.lineTo(s * 3, cy - 4);
     g.lineTo(s * 4, cy - 4);
   }
+  private drawCustomGate(g: PIXI.Graphics, w: number, h: number, numIn: number, numOut: number) {
+    g.drawRoundedRect(0, 0, w, h, 6);
+    // Divider line
+    g.lineStyle(0.5, 0x3b82f6, 0.3);
+    g.moveTo(0, 18); g.lineTo(w, 18);
+  }
 
   // ─── Wires ─────────────────────────────────────────────────────────────────
   private renderAllWires(): void {
@@ -354,22 +398,19 @@ export class CircuitRenderer {
     const wire = this.graph.wires[id];
     if (!wire) return;
 
-    // Resolve actual endpoints (sticky pins live here)
     const { from, to } = wireEndpoints(this.graph, wire);
 
     const isSelected = this.selectedWireIds.has(id);
     const isHovered  = this.hoveredWireId === id;
-    const net        = this.graph.nets[wire.netId];
-    
-    const wireBaseColorNum = wire.color ? hexToNum(wire.color) : C.wire;
-    const wireHoverColorNum = wire.color ? lighten(wireBaseColorNum) : C.wireHover;
-    const color      = isSelected ? C.wireSelected : isHovered ? wireHoverColorNum : wireBaseColorNum;
-    const lw         = isSelected || isHovered ? 3 : 2;
+
+    const wireBaseColor  = wire.color ? hexToNum(wire.color) : C.wire;
+    const wireHoverColor = wire.color ? lighten(wireBaseColor) : C.wireHover;
+    const color = isSelected ? C.wireSelected : isHovered ? wireHoverColor : wireBaseColor;
+    const lw    = isSelected || isHovered ? 3 : 2;
 
     const g = new PIXI.Graphics();
     g.lineStyle(lw, color, 1);
 
-    // Build orthogonal waypoints and draw each segment
     const pts = orthoWaypoints(from, to);
     g.moveTo(pts[0].x * GRID, pts[0].y * GRID);
     for (let i = 1; i < pts.length; i++) {
@@ -379,7 +420,8 @@ export class CircuitRenderer {
     this.layers.wires.addChild(g);
     this.wireGfx.set(id, g);
 
-    // Junctions on this net
+    // Junction dots
+    const net = this.graph.nets[wire.netId];
     if (net) {
       for (const jid of net.junctionIds) {
         const junc = this.graph.junctions[jid];
@@ -398,55 +440,78 @@ export class CircuitRenderer {
     const g = this.layers.overlay;
     g.clear();
 
-    // Live wire preview
+    // ── Live wire drawing preview ─────────────────────────────────────────
     if (this.wireDrawActive && this.wireDrawWaypoints.length > 0 && this.wireDrawCursor) {
       const pts    = this.wireDrawWaypoints;
       const cursor = this.wireDrawCursor;
 
-      g.lineStyle(2, this.wireColorNum, 0.85);
+      g.lineStyle(2.5, this.wireColorNum, 0.9);
 
-      // ── Draw each committed segment (waypoint[i] → waypoint[i+1]) ────────
+      // Committed segments
       for (let i = 0; i + 1 < pts.length; i++) {
         const segs = orthoWaypoints(pts[i], pts[i + 1]);
         g.moveTo(segs[0].x * GRID, segs[0].y * GRID);
-        for (let k = 1; k < segs.length; k++) {
-          g.lineTo(segs[k].x * GRID, segs[k].y * GRID);
-        }
+        for (let k = 1; k < segs.length; k++) g.lineTo(segs[k].x * GRID, segs[k].y * GRID);
       }
 
-      // ── Live segment from last waypoint to cursor ─────────────────────────
-      const lastPt = pts[pts.length - 1];
-      const livePts = orthoWaypoints(lastPt, cursor);
+      // Live segment (last waypoint → cursor)
+      const lastPt   = pts[pts.length - 1];
+      const livePts  = orthoWaypoints(lastPt, cursor);
+      g.lineStyle(2, this.wireColorNum, 0.7);
       g.moveTo(livePts[0].x * GRID, livePts[0].y * GRID);
-      for (let i = 1; i < livePts.length; i++) {
-        g.lineTo(livePts[i].x * GRID, livePts[i].y * GRID);
-      }
+      for (let i = 1; i < livePts.length; i++) g.lineTo(livePts[i].x * GRID, livePts[i].y * GRID);
 
-      // Corner dot at live knee
+      // Knee dot
       if (livePts.length === 3) {
         g.lineStyle(0);
-        g.beginFill(this.wireColorNum, 0.6);
+        g.beginFill(this.wireColorNum, 0.5);
         g.drawCircle(livePts[1].x * GRID, livePts[1].y * GRID, 3);
         g.endFill();
-        g.lineStyle(2, this.wireColorNum, 0.85);
       }
 
-      // ── Anchor dots at each committed waypoint ────────────────────────────
+      // Origin dot (slightly larger)
       g.lineStyle(0);
-      for (let i = 0; i < pts.length; i++) {
-        const r = i === 0 ? 4.5 : 4;  // slightly larger dot at origin
-        g.beginFill(this.wireColorNum, 1);
-        g.drawCircle(pts[i].x * GRID, pts[i].y * GRID, r);
+      g.beginFill(this.wireColorNum, 1);
+      g.drawCircle(pts[0].x * GRID, pts[0].y * GRID, 5);
+      g.endFill();
+
+      // Intermediate anchor dots
+      for (let i = 1; i < pts.length; i++) {
+        g.beginFill(this.wireColorNum, 0.9);
+        g.drawCircle(pts[i].x * GRID, pts[i].y * GRID, 4);
         g.endFill();
       }
 
       // Cursor dot
-      g.beginFill(this.wireColorNum, 0.9);
-      g.drawCircle(cursor.x * GRID, cursor.y * GRID, 4);
-      g.endFill();
+      if (this.hoveredPinId) {
+        // Snap ring when near a pin
+        g.lineStyle(2, C.pinSnap, 1);
+        g.beginFill(this.wireColorNum, 0.9);
+        g.drawCircle(cursor.x * GRID, cursor.y * GRID, 6);
+        g.endFill();
+      } else {
+        g.lineStyle(0);
+        g.beginFill(this.wireColorNum, 0.8);
+        g.drawCircle(cursor.x * GRID, cursor.y * GRID, 4);
+        g.endFill();
+      }
     }
 
-    // Selection box
+    // ── Pin snap highlight (even outside wire drawing) ───────────────────
+    if (this.hoveredPinId && this.graph) {
+      const pin  = this.graph.pins[this.hoveredPinId];
+      const comp = pin ? this.graph.components[pin.componentId] : null;
+      if (pin && comp) {
+        const px = (comp.position.x + pin.localOffset.x) * GRID;
+        const py = (comp.position.y + pin.localOffset.y) * GRID;
+        g.lineStyle(2, C.pinSnap, 0.8);
+        g.beginFill(0, 0);
+        g.drawCircle(px, py, GRID * 0.5);
+        g.endFill();
+      }
+    }
+
+    // ── Selection box ─────────────────────────────────────────────────────
     if (this.selectionBox) {
       const { start, end } = this.selectionBox;
       const x = Math.min(start.x, end.x) * GRID;
@@ -483,15 +548,14 @@ export class CircuitRenderer {
   destroy(): void { this.app.destroy(false, { children: true }); }
 }
 
-// ─── Colour helpers ─────────────────────────────────────────────────────────
+// ─── Colour helpers ──────────────────────────────────────────────────────────
 function hexToNum(hex: string): number {
   return parseInt(hex.replace('#', ''), 16);
 }
 
-/** Make a colour about 40% lighter/brighter (used for hover state) */
 function lighten(num: number): number {
-  const r = Math.min(255, ((num >> 16) & 0xff) + 100);
-  const g = Math.min(255, ((num >>  8) & 0xff) + 100);
-  const b = Math.min(255,  (num        & 0xff)  + 100);
+  const r = Math.min(255, ((num >> 16) & 0xff) + 80);
+  const g = Math.min(255, ((num >>  8) & 0xff) + 80);
+  const b = Math.min(255,  (num        & 0xff)  + 80);
   return (r << 16) | (g << 8) | b;
 }

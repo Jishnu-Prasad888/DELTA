@@ -1,17 +1,19 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import type { GateKind } from '../model/types';
+import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS } from '../model/types';
 import { useStore } from '../store';
+import { AddComponentModal } from './AddComponentModal';
 
 interface PaletteItem {
   kind: GateKind;
   label: string;
   icon: React.ReactNode;
-  shortcut?: string;
+  custom?: boolean;
 }
 
-const PALETTE_ITEMS: PaletteItem[] = [
-  { kind: 'INPUT',  label: 'Input',  icon: <InputIcon />,  shortcut: 'I' },
-  { kind: 'OUTPUT', label: 'Output', icon: <OutputIcon />, shortcut: 'O' },
+const BUILTIN_PALETTE: PaletteItem[] = [
+  { kind: 'INPUT',  label: 'Input',  icon: <InputIcon /> },
+  { kind: 'OUTPUT', label: 'Output', icon: <OutputIcon /> },
   { kind: 'CLOCK',  label: 'Clock',  icon: <ClockIcon /> },
   { kind: 'AND',    label: 'AND',    icon: <AndIcon /> },
   { kind: 'OR',     label: 'OR',     icon: <OrIcon /> },
@@ -25,67 +27,145 @@ export function Sidebar() {
   }));
   const addComponent = useStore(s => s.addComponent);
 
-  const handleDragStart = (e: React.DragEvent, kind: GateKind) => {
+  const [showAddModal, setShowAddModal]   = useState(false);
+  const [customItems, setCustomItems]     = useState<PaletteItem[]>([]);
+  const [expandCustom, setExpandCustom]   = useState(true);
+
+  const handleDragStart = useCallback((e: React.DragEvent, kind: GateKind) => {
     e.dataTransfer.setData('component-kind', kind);
-  };
+  }, []);
+
+  const handleModalClose = useCallback(() => {
+    setShowAddModal(false);
+    // Refresh custom palette from registry
+    const defs = getCustomComponentDefs();
+    setCustomItems(
+      Object.values(defs).map(def => ({
+        kind: def.kind,
+        label: def.kind,
+        icon: <CustomIcon label={def.kind} inputs={def.inputs.length} outputs={def.outputs.length} />,
+        custom: true,
+      }))
+    );
+    setExpandCustom(true);
+  }, []);
 
   const activeTool = interaction.tool;
 
   return (
-    <aside className="flex flex-col h-full bg-panel border-r border-border w-52 flex-shrink-0">
-      {/* Tools */}
-      <div className="p-3 border-b border-border">
-        <p className="text-xs font-mono text-slate-500 uppercase tracking-widest mb-2">Tools</p>
-        <div className="flex gap-1.5">
-          {(['select', 'wire', 'pan'] as const).map(tool => (
+    <>
+      <aside className="flex flex-col h-full bg-[#0d1117] border-r border-[#1e2a3a] w-52 flex-shrink-0 select-none">
+
+        {/* ── Tool buttons ─────────────────────────────────────────────────── */}
+        <div className="p-3 border-b border-[#1e2a3a]">
+          <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest mb-2">Tools</p>
+          <div className="flex gap-1">
+            {([
+              { id: 'select', label: '↖ Select', key: 'V' },
+              { id: 'wire',   label: '⌇ Wire',   key: 'W' },
+              { id: 'pan',    label: '✥ Pan',    key: 'H' },
+            ] as const).map(tool => (
+              <button
+                key={tool.id}
+                title={`${tool.id} (${tool.key})`}
+                onClick={() => setTool(tool.id)}
+                className={`flex-1 py-1.5 rounded text-[10px] font-mono capitalize transition-all ${
+                  activeTool === tool.id
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30'
+                    : 'bg-[#0a0d12] text-slate-500 hover:text-slate-200 hover:bg-[#1e2a3a]'
+                }`}
+              >
+                {tool.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Built-in component palette ────────────────────────────────────── */}
+        <div className="p-3 border-b border-[#1e2a3a]">
+          <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest mb-2">Built-in</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {BUILTIN_PALETTE.map(item => (
+              <PaletteCard
+                key={item.kind}
+                item={item}
+                onDragStart={handleDragStart}
+                onClick={() => addComponent(item.kind, { x: 10, y: 10 })}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* ── Custom components ────────────────────────────────────────────── */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="p-3">
+            <div className="flex items-center justify-between mb-2">
+              <button
+                onClick={() => setExpandCustom(v => !v)}
+                className="flex items-center gap-1 text-[10px] font-mono text-slate-600 uppercase tracking-widest hover:text-slate-400 transition-colors"
+              >
+                <span>{expandCustom ? '▾' : '▸'}</span>
+                <span>Custom ({customItems.length})</span>
+              </button>
+            </div>
+
+            {expandCustom && customItems.length > 0 && (
+              <div className="grid grid-cols-2 gap-1.5 mb-2">
+                {customItems.map(item => (
+                  <PaletteCard
+                    key={item.kind}
+                    item={item}
+                    onDragStart={handleDragStart}
+                    onClick={() => addComponent(item.kind, { x: 10, y: 10 })}
+                  />
+                ))}
+              </div>
+            )}
+
+            {expandCustom && customItems.length === 0 && (
+              <p className="text-[10px] font-mono text-slate-700 italic mb-2">
+                No custom components yet.
+              </p>
+            )}
+
+            {/* Add component button */}
             <button
-              key={tool}
-              onClick={() => setTool(tool)}
-              className={`flex-1 py-1.5 rounded text-xs font-mono capitalize transition-colors ${
-                activeTool === tool
-                  ? 'bg-accent text-white'
-                  : 'bg-surface text-slate-400 hover:text-slate-200 hover:bg-border'
-              }`}
+              onClick={() => setShowAddModal(true)}
+              className="w-full py-2 rounded border border-dashed border-[#2a3a4a] hover:border-blue-500/50 hover:bg-blue-950/20 text-[10px] font-mono text-slate-600 hover:text-blue-400 transition-all flex items-center justify-center gap-1.5"
             >
-              {tool === 'select' ? '↖ V' : tool === 'wire' ? '⌇ W' : '✥ H'}
+              <span className="text-sm leading-none">+</span>
+              <span>New Component</span>
             </button>
-          ))}
+          </div>
         </div>
-      </div>
 
-      {/* Component palette */}
-      <div className="p-3 flex-1 overflow-y-auto">
-        <p className="text-xs font-mono text-slate-500 uppercase tracking-widest mb-2">Components</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {PALETTE_ITEMS.map(item => (
-            <PaletteCard
-              key={item.kind}
-              item={item}
-              onDragStart={handleDragStart}
-              onClick={() => {
-                // Place at default position (center-ish of canvas)
-                addComponent(item.kind, { x: 10, y: 10 });
-              }}
-            />
-          ))}
+        {/* ── Keyboard shortcuts ───────────────────────────────────────────── */}
+        <div className="p-3 border-t border-[#1e2a3a]">
+          <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest mb-2">Shortcuts</p>
+          <div className="space-y-1 text-[10px] font-mono text-slate-600">
+            {[
+              ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
+              ['Delete', 'Del'], ['Cancel / Esc', 'Esc'],
+              ['Undo', '⌘Z'], ['Redo', '⌘Y'],
+              ['Backspace (wire)', '←'],
+            ].map(([action, key]) => (
+              <div key={action} className="flex justify-between items-center">
+                <span>{action}</span>
+                <kbd className="bg-[#0a0d12] px-1.5 py-0.5 rounded border border-[#1e2a3a] text-slate-500">
+                  {key}
+                </kbd>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      </aside>
 
-      {/* Keyboard shortcuts */}
-      <div className="p-3 border-t border-border">
-        <p className="text-xs font-mono text-slate-500 uppercase tracking-widest mb-1.5">Shortcuts</p>
-        <div className="space-y-0.5 text-xs font-mono text-slate-500">
-          <div className="flex justify-between"><span>Select</span><kbd className="bg-surface px-1 rounded">V</kbd></div>
-          <div className="flex justify-between"><span>Wire</span><kbd className="bg-surface px-1 rounded">W</kbd></div>
-          <div className="flex justify-between"><span>Pan</span><kbd className="bg-surface px-1 rounded">H</kbd></div>
-          <div className="flex justify-between"><span>Delete</span><kbd className="bg-surface px-1 rounded">Del</kbd></div>
-          <div className="flex justify-between"><span>Escape</span><kbd className="bg-surface px-1 rounded">Esc</kbd></div>
-        </div>
-      </div>
-    </aside>
+      {showAddModal && <AddComponentModal onClose={handleModalClose} />}
+    </>
   );
 }
 
+// ─── Palette card ─────────────────────────────────────────────────────────────
 interface PaletteCardProps {
   item: PaletteItem;
   onDragStart: (e: React.DragEvent, kind: GateKind) => void;
@@ -98,17 +178,20 @@ function PaletteCard({ item, onDragStart, onClick }: PaletteCardProps) {
       draggable
       onDragStart={e => onDragStart(e, item.kind)}
       onClick={onClick}
-      className="flex flex-col items-center gap-1 p-2 rounded bg-surface hover:bg-border border border-border hover:border-accent/50 transition-all group cursor-pointer"
+      title={`${item.label} — drag to canvas or click to place`}
+      className="flex flex-col items-center gap-1 p-2 rounded bg-[#0a0d12] hover:bg-[#1e2a3a] border border-[#1e2a3a] hover:border-blue-500/40 transition-all group cursor-grab active:cursor-grabbing"
     >
-      <div className="w-8 h-8 flex items-center justify-center text-accent group-hover:scale-110 transition-transform">
+      <div className="w-8 h-8 flex items-center justify-center text-blue-400 group-hover:scale-110 transition-transform">
         {item.icon}
       </div>
-      <span className="text-xs font-mono text-slate-400 group-hover:text-slate-200">{item.label}</span>
+      <span className="text-[9px] font-mono text-slate-500 group-hover:text-slate-200 truncate w-full text-center">
+        {item.label}
+      </span>
     </button>
   );
 }
 
-// ─── SVG icons for each gate ──────────────────────────────────────────────────
+// ─── SVG icons ───────────────────────────────────────────────────────────────
 function AndIcon() {
   return (
     <svg viewBox="0 0 24 16" className="w-8 h-6 fill-none stroke-current stroke-[1.5]">
@@ -119,7 +202,6 @@ function AndIcon() {
     </svg>
   );
 }
-
 function OrIcon() {
   return (
     <svg viewBox="0 0 24 16" className="w-8 h-6 fill-none stroke-current stroke-[1.5]">
@@ -130,7 +212,6 @@ function OrIcon() {
     </svg>
   );
 }
-
 function NotIcon() {
   return (
     <svg viewBox="0 0 24 16" className="w-8 h-6 fill-none stroke-current stroke-[1.5]">
@@ -141,7 +222,6 @@ function NotIcon() {
     </svg>
   );
 }
-
 function InputIcon() {
   return (
     <svg viewBox="0 0 24 16" className="w-8 h-6 fill-none stroke-current stroke-[1.5]">
@@ -150,7 +230,6 @@ function InputIcon() {
     </svg>
   );
 }
-
 function OutputIcon() {
   return (
     <svg viewBox="0 0 24 16" className="w-8 h-6 fill-none stroke-current stroke-[1.5]">
@@ -160,13 +239,27 @@ function OutputIcon() {
     </svg>
   );
 }
-
 function ClockIcon() {
   return (
     <svg viewBox="0 0 24 16" className="w-8 h-6 fill-none stroke-current stroke-[1.5]">
       <rect x="2" y="3" width="16" height="10" rx="2" />
       <polyline points="5,10 5,6 8,6 8,10 11,10 11,6 14,6 14,10" strokeLinejoin="round" />
       <line x1="18" y1="8" x2="24" y2="8" />
+    </svg>
+  );
+}
+function CustomIcon({ label, inputs, outputs }: { label: string; inputs: number; outputs: number }) {
+  return (
+    <svg viewBox="0 0 28 20" className="w-8 h-6 fill-none stroke-current stroke-[1.5]">
+      <rect x="6" y="2" width="16" height="16" rx="3" />
+      {Array.from({ length: inputs }).map((_, i) => (
+        <line key={i} x1="0" y1={4 + (12 / (inputs + 1)) * (i + 1)}
+          x2="6" y2={4 + (12 / (inputs + 1)) * (i + 1)} />
+      ))}
+      {Array.from({ length: outputs }).map((_, i) => (
+        <line key={i} x1="22" y1={4 + (12 / (outputs + 1)) * (i + 1)}
+          x2="28" y2={4 + (12 / (outputs + 1)) * (i + 1)} />
+      ))}
     </svg>
   );
 }

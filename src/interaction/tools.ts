@@ -1,7 +1,7 @@
 import type { CircuitRenderer } from '../renderer/Renderer';
 import type { useStore } from '../store';
 import type { ComponentId, PinId, Vec2, WireId } from '../model/types';
-import { COMPONENT_DEFS, wireEndpoints } from '../model/types';
+import { getComponentDef, wireEndpoints } from '../model/types';
 import { GRID } from '../renderer/Renderer';
 import { orthoWaypoints, pointToSegmentDist } from '../wire/routing';
 
@@ -31,7 +31,8 @@ export abstract class Tool {
     const { graph } = this.getStore();
     for (const cid in graph.components) {
       const comp = graph.components[cid as ComponentId];
-      const def  = COMPONENT_DEFS[comp.kind];
+      const def  = getComponentDef(comp.kind);
+      if (!def) continue;
       const x1 = comp.position.x * GRID, y1 = comp.position.y * GRID;
       const x2 = x1 + def.width * GRID,  y2 = y1 + def.height * GRID;
       if (worldX >= x1 && worldX <= x2 && worldY >= y1 && worldY <= y2) return cid as ComponentId;
@@ -39,10 +40,8 @@ export abstract class Tool {
     return null;
   }
 
-  /** Hit-test against the routed (potentially bent) wire path */
   protected hitTestWire(worldX: number, worldY: number): WireId | null {
     const { graph, interaction } = this.getStore();
-    // Scale threshold inversely with zoom so wires remain clickable when zoomed out
     const thresh = 8 / interaction.viewport.scale;
     for (const wid in graph.wires) {
       const wire = graph.wires[wid as WireId];
@@ -60,12 +59,20 @@ export abstract class Tool {
     return null;
   }
 
-  protected hitTestPin(worldX: number, worldY: number): { pinId: PinId; gridPos: Vec2 } | null {
+  /**
+   * Hit-test a pin. Returns the pin and its world-grid position.
+   * Snap radius is larger when actively drawing a wire so it's easy to land on pins.
+   */
+  protected hitTestPin(
+    worldX: number, worldY: number,
+    snapRadiusMultiplier = 0.6,
+  ): { pinId: PinId; gridPos: Vec2; worldPos: Vec2 } | null {
     const { graph } = this.getStore();
-    const thresh = GRID * 0.6;
+    const thresh = GRID * snapRadiusMultiplier;
     for (const cid in graph.components) {
       const comp = graph.components[cid as ComponentId];
-      const def  = COMPONENT_DEFS[comp.kind];
+      const def  = getComponentDef(comp.kind);
+      if (!def) continue;
       const allPins = [...def.inputs, ...def.outputs];
       for (let i = 0; i < allPins.length; i++) {
         const pd = allPins[i];
@@ -75,6 +82,7 @@ export abstract class Tool {
           return {
             pinId: comp.pinIds[i],
             gridPos: { x: comp.position.x + pd.offsetX, y: comp.position.y + pd.offsetY },
+            worldPos: { x: px, y: py },
           };
         }
       }
@@ -88,9 +96,10 @@ export class SelectTool extends Tool {
   private dragging     = false;
   private boxSelecting = false;
   private boxStart: Vec2 | null = null;
+  private dragMoved    = false;
 
   onPointerDown(e: PointerEvent): void {
-    if (e.button === 1) return; // middle button handled by ToolManager
+    if (e.button === 1) return;
     const world = this.canvasPoint(e);
     const grid  = this.gridPoint(e);
     const store = this.getStore();
@@ -104,7 +113,8 @@ export class SelectTool extends Tool {
       const comp   = store.graph.components[compId];
       const offset = { x: grid.x - comp.position.x, y: grid.y - comp.position.y };
       store.startDrag(compId, offset);
-      this.dragging = true;
+      this.dragging   = true;
+      this.dragMoved  = false;
       return;
     }
 
@@ -126,8 +136,10 @@ export class SelectTool extends Tool {
       const id = store.interaction.dragComponentId;
       if (id) {
         const off = store.interaction.dragOffset;
-        // updateDrag also refreshes wires in renderer via dirty detection
-        store.updateDrag({ x: grid.x - off.x, y: grid.y - off.y });
+        const newPos = { x: grid.x - off.x, y: grid.y - off.y };
+        const curr = store.graph.components[id]?.position;
+        if (curr && (curr.x !== newPos.x || curr.y !== newPos.y)) this.dragMoved = true;
+        store.updateDrag(newPos);
       }
       return;
     }
@@ -140,11 +152,19 @@ export class SelectTool extends Tool {
     const compId = this.hitTestComponent(world.x, world.y);
     const wireId = compId ? null : this.hitTestWire(world.x, world.y);
     store.setHover(compId, wireId);
+
+    // Show pin highlight near cursor in select mode too
+    const pin = this.hitTestPin(world.x, world.y, 0.7);
+    store.setHoveredPin(pin?.pinId ?? null);
   }
 
   onPointerUp(_e: PointerEvent): void {
     const store = this.getStore();
-    if (this.dragging) { store.endDrag(); this.dragging = false; }
+    if (this.dragging) {
+      if (this.dragMoved) store.commitDrag();
+      else store.endDrag();
+      this.dragging = false;
+    }
     if (this.boxSelecting) {
       store.applySelectionBox();
       this.boxSelecting = false;
@@ -160,48 +180,90 @@ export class SelectTool extends Tool {
 }
 
 // ─── Wire Tool ────────────────────────────────────────────────────────────────
+// Behaviour modelled after Logisim / KiCad:
+//   • Click on a pin (or empty canvas) to START a wire
+//   • Move mouse → live L-shaped preview routes automatically
+//   • Click empty space → commit a bend-point and keep routing
+//   • Click on a target pin or existing wire → FINISH and commit
+//   • Right-click or Escape → cancel
+//   • The wire always routes orthogonally (H first, then V)
 export class WireTool extends Tool {
+  /** Grid position where the mouse is right now, for snapping feedback */
+  private cursorGridPos: Vec2 = { x: 0, y: 0 };
+  private nearPin: { pinId: PinId; gridPos: Vec2 } | null = null;
+
   onPointerDown(e: PointerEvent): void {
-    if (e.button !== 0) return;  // only left-click
+    if (e.button === 2) { this.cancelAndReset(); return; }
+    if (e.button !== 0) return;
+
     const world = this.canvasPoint(e);
-    const grid  = this.gridPoint(e);
     const store = this.getStore();
-    const pin   = this.hitTestPin(world.x, world.y);
+    const wd    = store.interaction.wireDraw;
 
-    if (!store.interaction.wireDraw.active) {
-      // Start a new wire from this point / pin
-      store.startWireDraw(pin?.gridPos ?? grid, pin?.pinId);
+    // Snap to a nearby pin first
+    const pinHit = this.hitTestPin(world.x, world.y, 0.85);
+    const gridPos = pinHit?.gridPos ?? this.gridPoint(e);
+
+    if (!wd.active) {
+      // ── START a new wire ──────────────────────────────────────────────────
+      store.startWireDraw(gridPos, pinHit?.pinId);
       return;
     }
 
-    // Already drawing — check if we landed on a pin → finish
-    if (pin) {
-      store.finishWire(pin.gridPos, pin.pinId);
+    // ── Already drawing ───────────────────────────────────────────────────
+    // If we clicked on a pin → finish the wire there
+    if (pinHit) {
+      store.finishWire(pinHit.gridPos, pinHit.pinId);
       return;
     }
 
-    // Otherwise add an anchor and keep going
-    store.addWireAnchor(grid);
+    // Clicked on an existing wire → split it and finish there (T-junction)
+    const wireId = this.hitTestWire(world.x, world.y);
+    if (wireId) {
+      store.finishWireOnWire(wireId, gridPos);
+      return;
+    }
+
+    // Clicked on same point as last waypoint → no-op
+    const lastWp = wd.waypoints[wd.waypoints.length - 1];
+    if (lastWp && lastWp.x === gridPos.x && lastWp.y === gridPos.y) return;
+
+    // Otherwise commit an anchor point and continue routing
+    store.addWireAnchor(gridPos);
   }
 
   onPointerMove(e: PointerEvent): void {
-    const grid  = this.gridPoint(e);
+    const world = this.canvasPoint(e);
     const store = this.getStore();
-    if (store.interaction.wireDraw.active) store.continueWire(grid);
+
+    // Find the closest pin within snap radius and highlight it
+    const pinHit = this.hitTestPin(world.x, world.y, 0.85);
+    this.nearPin = pinHit ? { pinId: pinHit.pinId, gridPos: pinHit.gridPos } : null;
+    store.setHoveredPin(pinHit?.pinId ?? null);
+
+    // Snap cursor to pin if close, otherwise use grid
+    const gridPos = pinHit?.gridPos ?? this.renderer.worldToGrid(world.x, world.y);
+    this.cursorGridPos = gridPos;
+
+    if (store.interaction.wireDraw.active) {
+      store.continueWire(gridPos);
+    }
   }
 
   onPointerUp(_e: PointerEvent): void {}
 
   onKeyDown(e: KeyboardEvent): void {
-    const store = this.getStore();
-    if (e.key === 'Escape') { store.cancelWire(); return; }
-    if (e.key === 'Enter' || e.key === 'Return') {
-      const wd = store.interaction.wireDraw;
-      if (wd.active) {
-        // Finish at the last cursor position
-        store.finishWire(wd.cursor);
-      }
+    if (e.key === 'Escape') { this.cancelAndReset(); return; }
+    if (e.key === 'Backspace') {
+      // Remove last anchor
+      this.getStore().removeLastWireAnchor();
     }
+  }
+
+  private cancelAndReset(): void {
+    const store = this.getStore();
+    store.cancelWire();
+    store.setHoveredPin(null);
   }
 }
 
@@ -230,8 +292,8 @@ export class PanTool extends Tool {
 export function handleWheel(e: WheelEvent, store: Store): void {
   e.preventDefault();
   const { viewport } = store.interaction;
-  const factor    = e.deltaY < 0 ? 1.1 : 0.9;
-  const newScale  = Math.max(0.15, Math.min(6, viewport.scale * factor));
+  const factor    = e.deltaY < 0 ? 1.12 : 0.9;
+  const newScale  = Math.max(0.1, Math.min(8, viewport.scale * factor));
   const mouseX    = (e as any).offsetX as number;
   const mouseY    = (e as any).offsetY as number;
   const newX = mouseX - (mouseX - viewport.x) * (newScale / viewport.scale);
@@ -244,7 +306,6 @@ export class ToolManager {
   private tools: Record<string, Tool>;
   private current: Tool;
 
-  // Middle-mouse pan state (works regardless of active tool)
   private mmPanning = false;
   private mmLastX   = 0;
   private mmLastY   = 0;
@@ -267,7 +328,6 @@ export class ToolManager {
 
   onPointerDown(e: PointerEvent): void {
     if (e.button === 1) {
-      // Middle mouse → start pan regardless of tool
       e.preventDefault();
       this.mmPanning = true;
       this.mmLastX   = e.clientX;
@@ -291,10 +351,7 @@ export class ToolManager {
   }
 
   onPointerUp(e: PointerEvent): void {
-    if (e.button === 1) {
-      this.mmPanning = false;
-      return;
-    }
+    if (e.button === 1) { this.mmPanning = false; return; }
     this.current.onPointerUp(e);
   }
 

@@ -18,6 +18,7 @@ export function Toolbar() {
   const selComps   = useStore(s => s.selection.selectedComponentIds);
   const selWires   = useStore(s => s.selection.selectedWireIds);
   const wireColor  = useStore(s => s.wireColor);
+  const tool       = useStore(s => s.interaction.tool);
   const hasSelection = selComps.size > 0 || selWires.size > 0;
 
   const handleExport = useCallback(() => {
@@ -62,43 +63,52 @@ export function Toolbar() {
   const wireCount = Object.keys(graph.wires).length;
   const netCount  = Object.keys(graph.nets).length;
 
+  const toolColor =
+    tool === 'wire'   ? 'text-green-400' :
+    tool === 'pan'    ? 'text-yellow-400' :
+    'text-blue-400';
+
+  const toolLabel =
+    tool === 'wire'   ? '⌇ Wire' :
+    tool === 'pan'    ? '✥ Pan' :
+    '↖ Select';
+
   return (
-    <header className="flex items-center h-10 px-3 bg-panel border-b border-border flex-shrink-0 gap-3">
+    <header className="flex items-center h-10 px-3 bg-[#0d1117] border-b border-[#1e2a3a] flex-shrink-0 gap-2">
       {/* Logo */}
-      <span className="font-mono text-sm font-semibold text-accent tracking-tight mr-2">
+      <span className="font-mono text-sm font-bold text-blue-400 tracking-tight mr-1 select-none">
         ◈ DELTA
       </span>
 
-      {/* Actions */}
-      <div className="flex gap-1">
-        <ToolbarBtn onClick={handleLoadExample} label="Example" />
-        <ToolbarBtn onClick={handleImport}  label="Import" />
-        <ToolbarBtn onClick={handleExport}  label="Export" />
-        <ToolbarBtn onClick={resetGraph}    label="Clear"  danger />
+      {/* Divider */}
+      <div className="w-px h-5 bg-[#1e2a3a]" />
+
+      {/* File actions */}
+      <div className="flex gap-0.5">
+        <ToolbarBtn onClick={handleLoadExample} label="Example" title="Load example circuit" />
+        <ToolbarBtn onClick={handleImport}      label="Import"  title="Import circuit JSON" />
+        <ToolbarBtn onClick={handleExport}      label="Export"  title="Export circuit JSON" />
+        <ToolbarBtn onClick={resetGraph}        label="Clear"   title="Clear canvas" danger />
       </div>
 
-      {/* Separator */}
-      <div className="w-px h-5 bg-border mx-1" />
+      <div className="w-px h-5 bg-[#1e2a3a]" />
 
       {/* Edit actions */}
-      <div className="flex gap-1">
-        <ToolbarBtn onClick={undo}           label="↩ Undo"  disabled={!canUndo} />
-        <ToolbarBtn onClick={redo}           label="↪ Redo"  disabled={!canRedo} />
-        <ToolbarBtn onClick={removeSelected} label="⌫ Delete" danger disabled={!hasSelection} />
+      <div className="flex gap-0.5">
+        <ToolbarBtn onClick={undo}           label="↩ Undo"    title="Undo (Ctrl+Z)"  disabled={!canUndo} />
+        <ToolbarBtn onClick={redo}           label="↪ Redo"    title="Redo (Ctrl+Y)"  disabled={!canRedo} />
+        <ToolbarBtn onClick={removeSelected} label="⌫ Delete" title="Delete selected (Del)" danger disabled={!hasSelection} />
       </div>
 
-      {/* Separator */}
-      <div className="w-px h-5 bg-border mx-1" />
+      <div className="w-px h-5 bg-[#1e2a3a]" />
 
-      {/* Wire colour picker */}
+      {/* Wire colour */}
       <div className="flex items-center gap-1.5">
-        <span className="text-xs font-mono text-slate-500 select-none">Wire</span>
-        {/* Active colour preview dot */}
+        <span className="text-[10px] font-mono text-slate-600 select-none">Wire</span>
         <span
-          className="inline-block w-3 h-3 rounded-full border border-white/20 flex-shrink-0"
+          className="w-3 h-3 rounded-full border border-white/20 flex-shrink-0 shadow-sm"
           style={{ background: wireColor }}
         />
-        {/* Colour chips */}
         {WIRE_COLORS.map(({ hex, label }) => {
           const active = wireColor === hex;
           return (
@@ -107,37 +117,61 @@ export function Toolbar() {
               title={label}
               onClick={() => setWireColor(hex)}
               style={{ background: hex }}
-              className={`w-4 h-4 rounded-full transition-all duration-150 border-2 flex-shrink-0 ${
+              className={`w-3.5 h-3.5 rounded-full transition-all duration-150 border-2 flex-shrink-0 ${
                 active
-                  ? 'border-white scale-125 shadow-lg'
-                  : 'border-transparent opacity-60 hover:opacity-100 hover:scale-110'
+                  ? 'border-white scale-125 shadow-md'
+                  : 'border-transparent opacity-50 hover:opacity-100 hover:scale-110'
               }`}
             />
           );
         })}
       </div>
 
+      {/* Active tool indicator */}
+      <div className="ml-2 hidden sm:flex items-center gap-1.5 bg-[#0a0d12] border border-[#1e2a3a] rounded px-2 py-1">
+        <span className={`text-[10px] font-mono font-semibold ${toolColor}`}>{toolLabel}</span>
+      </div>
+
+      {/* Selection status */}
+      {hasSelection && (
+        <div className="flex items-center gap-1 bg-amber-900/20 border border-amber-500/30 rounded px-2 py-1">
+          <span className="text-[10px] font-mono text-amber-400">
+            {selComps.size > 0 ? `${selComps.size} comp` : ''}
+            {selComps.size > 0 && selWires.size > 0 ? ' + ' : ''}
+            {selWires.size > 0 ? `${selWires.size} wire` : ''}
+            {' selected'}
+          </span>
+        </div>
+      )}
+
       {/* Stats */}
-      <div className="ml-auto flex gap-4 text-xs font-mono text-slate-500">
-        <span><span className="text-slate-400">{compCount}</span> components</span>
-        <span><span className="text-slate-400">{wireCount}</span> wires</span>
-        <span><span className="text-slate-400">{netCount}</span> nets</span>
+      <div className="ml-auto flex gap-3 text-[10px] font-mono text-slate-600 select-none">
+        <span title="Components"><span className="text-slate-400">{compCount}</span> comp</span>
+        <span title="Wires"><span className="text-slate-400">{wireCount}</span> wires</span>
+        <span title="Nets"><span className="text-slate-400">{netCount}</span> nets</span>
       </div>
     </header>
   );
 }
 
 function ToolbarBtn({
-  onClick, label, danger, disabled,
-}: { onClick: () => void; label: string; danger?: boolean; disabled?: boolean }) {
+  onClick, label, danger, disabled, title,
+}: {
+  onClick: () => void;
+  label: string;
+  danger?: boolean;
+  disabled?: boolean;
+  title?: string;
+}) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`px-2.5 py-1 rounded text-xs font-mono transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
+      title={title}
+      className={`px-2 py-1 rounded text-[10px] font-mono transition-colors disabled:opacity-25 disabled:cursor-not-allowed ${
         danger
-          ? 'text-red-400 hover:bg-red-900/30 hover:text-red-300 disabled:hover:bg-transparent disabled:hover:text-red-400'
-          : 'text-slate-400 hover:bg-border hover:text-slate-200 disabled:hover:bg-transparent disabled:hover:text-slate-400'
+          ? 'text-red-500 hover:bg-red-900/30 hover:text-red-300 disabled:hover:bg-transparent'
+          : 'text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200 disabled:hover:bg-transparent'
       }`}
     >
       {label}

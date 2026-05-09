@@ -28,7 +28,8 @@ export interface Rect {
 }
 
 // ─── Component Types ──────────────────────────────────────────────────────────
-export type GateKind = 'AND' | 'OR' | 'NOT' | 'INPUT' | 'OUTPUT' | 'CLOCK';
+export type BuiltinGateKind = 'AND' | 'OR' | 'NOT' | 'INPUT' | 'OUTPUT' | 'CLOCK';
+export type GateKind = BuiltinGateKind | string; // string allows custom component kinds
 
 export interface ComponentDef {
   readonly kind: GateKind;
@@ -36,12 +37,20 @@ export interface ComponentDef {
   readonly height: number;
   readonly inputs: readonly PinDef[];
   readonly outputs: readonly PinDef[];
+  readonly custom?: boolean;
+  readonly truthTable?: TruthTableRow[];
+  readonly description?: string;
 }
 
 export interface PinDef {
   readonly name: string;
   readonly offsetX: number;
   readonly offsetY: number;
+}
+
+export interface TruthTableRow {
+  inputs: (0 | 1)[];
+  outputs: (0 | 1)[];
 }
 
 // ─── Circuit Entities ─────────────────────────────────────────────────────────
@@ -72,11 +81,6 @@ export interface Net {
   readonly value: 0 | 1 | 'X';
 }
 
-/**
- * Wire with optional sticky pin anchors.
- * When fromPin/toPin are set, the wire visually tracks those pins
- * as components move. from/to are the last-snapped fallback coords.
- */
 export interface Wire {
   readonly id: WireId;
   readonly netId: NetId;
@@ -112,8 +116,8 @@ export const emptyGraph = (): CircuitGraph => ({
   componentOrder: [],
 });
 
-// ─── Component Definitions ────────────────────────────────────────────────────
-export const COMPONENT_DEFS: Record<GateKind, ComponentDef> = {
+// ─── Built-in component definitions ──────────────────────────────────────────
+export const BUILTIN_COMPONENT_DEFS: Record<BuiltinGateKind, ComponentDef> = {
   AND: {
     kind: 'AND', width: 4, height: 3,
     inputs:  [{ name: 'A', offsetX: 0, offsetY: 0.5 }, { name: 'B', offsetX: 0, offsetY: 2.5 }],
@@ -146,6 +150,31 @@ export const COMPONENT_DEFS: Record<GateKind, ComponentDef> = {
   },
 };
 
+// ─── Custom component registry (mutable, session-local) ──────────────────────
+const _customDefs: Record<string, ComponentDef> = {};
+
+export function registerCustomComponent(def: ComponentDef): void {
+  _customDefs[def.kind] = def;
+}
+
+export function getCustomComponentDefs(): Record<string, ComponentDef> {
+  return { ..._customDefs };
+}
+
+export function getComponentDef(kind: GateKind): ComponentDef | undefined {
+  return (BUILTIN_COMPONENT_DEFS as Record<string, ComponentDef>)[kind] ?? _customDefs[kind];
+}
+
+// Legacy compatibility - COMPONENT_DEFS now includes dynamic lookups
+export const COMPONENT_DEFS = new Proxy({} as Record<GateKind, ComponentDef>, {
+  get(_target, prop: string) {
+    return getComponentDef(prop);
+  },
+  has(_target, prop: string) {
+    return !!(BUILTIN_COMPONENT_DEFS as Record<string, ComponentDef>)[prop] || !!_customDefs[prop];
+  },
+});
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 export function pinWorldPos(graph: CircuitGraph, pinId: PinId): Vec2 | null {
   const pin  = graph.pins[pinId];
@@ -155,9 +184,39 @@ export function pinWorldPos(graph: CircuitGraph, pinId: PinId): Vec2 | null {
   return { x: comp.position.x + pin.localOffset.x, y: comp.position.y + pin.localOffset.y };
 }
 
-/** Resolve actual start/end of a wire, honouring sticky pins. */
 export function wireEndpoints(graph: CircuitGraph, wire: Wire): { from: Vec2; to: Vec2 } {
   const from = wire.fromPin ? (pinWorldPos(graph, wire.fromPin) ?? wire.from) : wire.from;
   const to   = wire.toPin   ? (pinWorldPos(graph, wire.toPin)   ?? wire.to)   : wire.to;
   return { from, to };
+}
+
+// ─── Layout helper for custom components ────────────────────────────────────
+export function buildCustomComponentDef(
+  kind: string,
+  inputNames: string[],
+  outputNames: string[],
+  truthTable: TruthTableRow[],
+  description?: string,
+): ComponentDef {
+  const numIn  = inputNames.length;
+  const numOut = outputNames.length;
+  const height = Math.max(numIn, numOut, 2);
+  const width  = 4;
+
+  const inputSpacing  = height / (numIn + 1);
+  const outputSpacing = height / (numOut + 1);
+
+  const inputs: PinDef[] = inputNames.map((name, i) => ({
+    name,
+    offsetX: 0,
+    offsetY: (i + 1) * inputSpacing,
+  }));
+
+  const outputs: PinDef[] = outputNames.map((name, i) => ({
+    name,
+    offsetX: width,
+    offsetY: (i + 1) * outputSpacing,
+  }));
+
+  return { kind, width, height, inputs, outputs, custom: true, truthTable, description };
 }

@@ -37,12 +37,16 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
         renderer.setHover(state.selection.hoveredComponentId, state.selection.hoveredWireId);
       }
 
+      if (state.selection.hoveredPinId !== prev.selection.hoveredPinId) {
+        renderer.setHoveredPin(state.selection.hoveredPinId);
+      }
+
       if (state.interaction.viewport !== prev.interaction.viewport) {
         const { x, y, scale } = state.interaction.viewport;
         renderer.setViewport(x, y, scale);
       }
 
-      const wd    = state.interaction.wireDraw;
+      const wd     = state.interaction.wireDraw;
       const prevWd = prev.interaction.wireDraw;
       if (wd !== prevWd) {
         renderer.setWireDraw(wd.active, wd.active ? wd.waypoints : [], wd.cursor);
@@ -68,7 +72,6 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 
     // ── Pointer events ───────────────────────────────────────────────────────
     const onDown  = (e: PointerEvent) => {
-      // Prevent default for middle mouse to stop scroll/autoscroll
       if (e.button === 1) e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
       toolMgr.onPointerDown(e);
@@ -83,27 +86,30 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       toolMgr.onKeyDown(e);
       handleGlobalKeys(e);
     };
-    // Prevent middle mouse scroll on the canvas
     const onAuxClick = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+    // Right-click should NOT open context menu on canvas
+    const onContextMenu = (e: MouseEvent) => e.preventDefault();
 
-    canvas.addEventListener('pointerdown', onDown);
-    canvas.addEventListener('pointermove', onMove);
-    canvas.addEventListener('pointerup',   onUp);
-    canvas.addEventListener('wheel',       onWheel, { passive: false });
-    canvas.addEventListener('auxclick',    onAuxClick);
-    window.addEventListener('keydown',     onKey);
+    canvas.addEventListener('pointerdown',   onDown);
+    canvas.addEventListener('pointermove',   onMove);
+    canvas.addEventListener('pointerup',     onUp);
+    canvas.addEventListener('wheel',         onWheel,      { passive: false });
+    canvas.addEventListener('auxclick',      onAuxClick);
+    canvas.addEventListener('contextmenu',   onContextMenu);
+    window.addEventListener('keydown',       onKey);
 
     const ro = new ResizeObserver(() => renderer.resize());
     ro.observe(canvas.parentElement!);
 
     return () => {
       unsub();
-      canvas.removeEventListener('pointerdown', onDown);
-      canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('pointerup',   onUp);
-      canvas.removeEventListener('wheel',       onWheel);
-      canvas.removeEventListener('auxclick',    onAuxClick);
-      window.removeEventListener('keydown',     onKey);
+      canvas.removeEventListener('pointerdown',   onDown);
+      canvas.removeEventListener('pointermove',   onMove);
+      canvas.removeEventListener('pointerup',     onUp);
+      canvas.removeEventListener('wheel',         onWheel);
+      canvas.removeEventListener('auxclick',      onAuxClick);
+      canvas.removeEventListener('contextmenu',   onContextMenu);
+      window.removeEventListener('keydown',       onKey);
       ro.disconnect();
       renderer.destroy();
       rendererRef.current = null;
@@ -114,10 +120,9 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 }
 
 function handleGlobalKeys(e: KeyboardEvent): void {
-  if (e.target instanceof HTMLInputElement) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   const store = useStore.getState();
 
-  // Undo / Redo
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
     e.preventDefault(); store.undo(); return;
   }
@@ -129,8 +134,10 @@ function handleGlobalKeys(e: KeyboardEvent): void {
     case 'v': case 'V': store.setTool('select'); break;
     case 'w': case 'W': store.setTool('wire');   break;
     case 'h': case 'H': store.setTool('pan');    break;
-    // Delete selected items regardless of active tool
     case 'Delete': case 'Backspace': store.removeSelected(); break;
-    case 'Escape': store.cancelWire(); store.clearSelection(); break;
+    case 'Escape':
+      store.cancelWire();
+      store.clearSelection();
+      break;
   }
 }
