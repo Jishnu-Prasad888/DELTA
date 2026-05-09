@@ -88,6 +88,13 @@ export class CircuitRenderer {
     this.world.addChild(wires);
     this.world.addChild(components);
     this.world.addChild(overlay);
+
+    this.world.sortableChildren = true;
+    grid.zIndex = 0;
+    wires.zIndex = 1;
+    components.zIndex = 2;
+    overlay.zIndex = 3;
+
     this.layers = { grid, wires, components, overlay };
   }
 
