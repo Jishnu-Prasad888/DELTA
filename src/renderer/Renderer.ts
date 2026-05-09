@@ -65,14 +65,18 @@ export class CircuitRenderer {
   private wireColorHover: number = 0x86efac;
 
   constructor(canvas: HTMLCanvasElement) {
+    const parent = canvas.parentElement!;
     this.app = new PIXI.Application({
       view: canvas,
-      resizeTo: canvas.parentElement!,
+      width: parent.clientWidth,
+      height: parent.clientHeight,
       backgroundColor: C.bg,
       antialias: true,
-      autoDensity: true,
-      resolution: window.devicePixelRatio || 1,
+      resolution: 1,
     });
+    // Ensure the canvas fills the parent via CSS (not PIXI's resizeTo)
+    canvas.style.width  = '100%';
+    canvas.style.height = '100%';
     this.setupScene();
     this.app.ticker.add(() => this.renderFrame());
   }
@@ -547,9 +551,14 @@ export class CircuitRenderer {
   markAllDirty(): void { this.dirtyAll = true; }
 
   resize(): void {
-    const view = this.app.view as HTMLCanvasElement;
-    this.app.renderer.resize(view.parentElement!.clientWidth, view.parentElement!.clientHeight);
-    this.dirtyGrid = true;
+    const view   = this.app.view as HTMLCanvasElement;
+    const parent = view.parentElement!;
+    const w = parent.clientWidth;
+    const h = parent.clientHeight;
+    if (w > 0 && h > 0) {
+      this.app.renderer.resize(w, h);
+      this.dirtyGrid = true;
+    }
   }
 
   destroy(): void { this.app.destroy(false, { children: true }); }

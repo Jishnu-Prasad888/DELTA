@@ -1,19 +1,3 @@
-/**
- * App.tsx  – root layout
- * Placement: src/components/App.tsx
- *
- * Layout (split mode):
- *   ┌─────────────────────────────────┐
- *   │           Toolbar               │
- *   ├──────┬──────────────────────────┤
- *   │      │                          │
- *   │ Side │       Canvas             │
- *   │ bar  │                          │
- *   │      ├──────────────────────────┤
- *   │      │    Timing Diagram        │  ← split pane (resizable)
- *   └──────┴──────────────────────────┘
- */
-
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Toolbar } from './Toolbar';
 import { Sidebar } from './Sidebar';
@@ -31,6 +15,7 @@ export function App() {
 
   const [panelMode, setPanelMode]   = useState<PanelMode>('collapsed');
   const [panelH,    setPanelH]      = useState(DEFAULT_PANEL_H);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const draggingRef = useRef(false);
   const startYRef   = useRef(0);
   const startHRef   = useRef(DEFAULT_PANEL_H);
@@ -67,15 +52,38 @@ export function App() {
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#0d0f14] text-slate-200 font-mono">
       {/* Pass panelMode state down into Toolbar via the dedicated export */}
-      <Toolbar panelMode={panelMode} setPanelMode={setPanelMode} />
+      <Toolbar
+        panelMode={panelMode}
+        setPanelMode={setPanelMode}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen(v => !v)}
+      />
 
-      <div className="flex flex-1 overflow-hidden">
-        <Sidebar />
+      <div className="flex flex-1 overflow-hidden relative">
+        {/* ── Mobile: sidebar as a fixed overlay drawer ─────────────────────── */}
+        {sidebarOpen && (
+          <>
+            {/* Backdrop */}
+            <div
+              className="fixed inset-0 z-20 bg-black/60 backdrop-blur-sm md:hidden"
+              onClick={() => setSidebarOpen(false)}
+            />
+            {/* Drawer panel — only rendered/visible on mobile when open */}
+            <div className="fixed inset-y-0 left-0 top-10 z-30 md:hidden">
+              <Sidebar onClose={() => setSidebarOpen(false)} />
+            </div>
+          </>
+        )}
+
+        {/* ── Desktop: sidebar as a normal in-flow flex column ──────────────── */}
+        <div className="hidden md:flex flex-shrink-0 h-full">
+          <Sidebar onClose={() => setSidebarOpen(false)} />
+        </div>
 
         {/* Right column: Canvas + optional split panel */}
         <div className="flex flex-col flex-1 overflow-hidden">
           {/* Canvas fills remaining space */}
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 flex overflow-hidden">
             <Canvas />
           </div>
 

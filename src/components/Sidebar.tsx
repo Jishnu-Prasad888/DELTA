@@ -20,7 +20,11 @@ const BUILTIN_PALETTE: PaletteItem[] = [
   { kind: 'NOT',    label: 'NOT',    icon: <NotIcon /> },
 ];
 
-export function Sidebar() {
+interface SidebarProps {
+  onClose?: () => void;
+}
+
+export function Sidebar({ onClose }: SidebarProps) {
   const { setTool, interaction } = useStore(s => ({
     setTool: s.setTool,
     interaction: s.interaction,
@@ -32,7 +36,9 @@ export function Sidebar() {
   const [expandCustom, setExpandCustom]   = useState(true);
 
   const handleDragStart = useCallback((e: React.DragEvent, kind: GateKind) => {
-    e.dataTransfer.setData('component-kind', kind);
+    e.dataTransfer.setData('application/x-logisim-component', kind);
+    e.dataTransfer.setData('text/plain', kind);
+    e.dataTransfer.effectAllowed = 'copy';
   }, []);
 
   const handleModalClose = useCallback(() => {
@@ -50,11 +56,27 @@ export function Sidebar() {
     setExpandCustom(true);
   }, []);
 
+  const handleToolClick = useCallback((toolId: 'select' | 'wire' | 'pan') => {
+    setTool(toolId);
+    onClose?.();
+  }, [setTool, onClose]);
+
   const activeTool = interaction.tool;
 
   return (
     <>
-      <aside className="flex flex-col h-full bg-[#0d1117] border-r border-[#1e2a3a] w-52 flex-shrink-0 select-none">
+      <aside className="flex flex-col h-full bg-[#0d1117] border-r border-[#1e2a3a] w-52 flex-shrink-0 select-none overflow-y-auto">
+
+        {/* ── Mobile close button ───────────────────────────────────────────── */}
+        <div className="md:hidden flex items-center justify-between px-3 py-2 border-b border-[#1e2a3a]">
+          <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Panel</span>
+          <button
+            onClick={onClose}
+            className="w-6 h-6 flex items-center justify-center rounded text-slate-500 hover:text-slate-200 hover:bg-[#1e2a3a] transition-colors"
+          >
+            ×
+          </button>
+        </div>
 
         {/* ── Tool buttons ─────────────────────────────────────────────────── */}
         <div className="p-3 border-b border-[#1e2a3a]">
@@ -68,7 +90,7 @@ export function Sidebar() {
               <button
                 key={tool.id}
                 title={`${tool.id} (${tool.key})`}
-                onClick={() => setTool(tool.id)}
+                onClick={() => handleToolClick(tool.id)}
                 className={`flex-1 py-1.5 rounded text-[10px] font-mono capitalize transition-all ${
                   activeTool === tool.id
                     ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30'
@@ -90,7 +112,10 @@ export function Sidebar() {
                 key={item.kind}
                 item={item}
                 onDragStart={handleDragStart}
-                onClick={() => addComponent(item.kind, { x: 10, y: 10 })}
+                onClick={() => {
+                  addComponent(item.kind, { x: 10, y: 10 });
+                  onClose?.();
+                }}
               />
             ))}
           </div>
@@ -139,8 +164,8 @@ export function Sidebar() {
           </div>
         </div>
 
-        {/* ── Keyboard shortcuts ───────────────────────────────────────────── */}
-        <div className="p-3 border-t border-[#1e2a3a]">
+        {/* ── Keyboard shortcuts (hidden on very small heights) ─────────────── */}
+        <div className="p-3 border-t border-[#1e2a3a] hidden sm:block">
           <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest mb-2">Shortcuts</p>
           <div className="space-y-1 text-[10px] font-mono text-slate-600">
             {[

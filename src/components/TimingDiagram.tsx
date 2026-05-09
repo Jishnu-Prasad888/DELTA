@@ -155,12 +155,12 @@ export function TimingDiagram({ mode, onClose }: Props) {
   if (mode === 'modal') {
     return (
       <div
-        className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 backdrop-blur-sm pb-4"
+        className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 backdrop-blur-sm sm:pb-4"
         onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
       >
         <div
-          className="bg-[#0d1117] border border-[#1e2a3a] rounded-xl shadow-2xl w-[90vw] overflow-hidden flex flex-col"
-          style={{ height: '40vh', minHeight: 200 }}
+          className="bg-[#0d1117] border border-[#1e2a3a] rounded-xl shadow-2xl w-full sm:w-[95vw] lg:w-[90vw] overflow-hidden flex flex-col"
+          style={{ height: '50vh', minHeight: 180 }}
         >
           {inner}
         </div>
@@ -168,9 +168,9 @@ export function TimingDiagram({ mode, onClose }: Props) {
     );
   }
 
-  // split mode
+  // split mode — full flex height driven by App
   return (
-    <div className="flex flex-col border-t border-[#1e2a3a] bg-[#080b10]" style={{ height: 220 }}>
+    <div className="flex flex-col h-full border-t border-[#1e2a3a] bg-[#080b10]">
       {inner}
     </div>
   );

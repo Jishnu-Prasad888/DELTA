@@ -66,22 +66,22 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
     <div className="flex items-center gap-1 relative">
 
       {/* ── Separator ─────────────────────────────────────────────────────── */}
-      <div className="w-px h-5 bg-[#1e2a3a] mx-1" />
+      <div className="w-px h-5 bg-[#1e2a3a] mx-0.5 sm:mx-1" />
 
       {/* ── Run / Stop ────────────────────────────────────────────────────── */}
       <button
         onClick={running ? stop : start}
         title={running ? 'Stop simulation' : 'Run simulation'}
-        className={`flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-mono font-semibold transition-all ${
+        className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded text-[10px] font-mono font-semibold transition-all ${
           running
             ? 'bg-red-900/40 border border-red-700/50 text-red-400 hover:bg-red-800/50'
             : 'bg-green-900/40 border border-green-700/50 text-green-400 hover:bg-green-800/50'
         }`}
       >
         {running ? (
-          <><StopIcon /> Stop</>
+          <><StopIcon /><span className="hidden sm:inline"> Stop</span></>
         ) : (
-          <><PlayIcon /> Run</>
+          <><PlayIcon /><span className="hidden sm:inline"> Run</span></>
         )}
       </button>
 
@@ -92,7 +92,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
         disabled={running}
       >
         <StepIcon />
-        <span>Step</span>
+        <span className="hidden sm:inline">Step</span>
       </SimBtn>
 
       {/* ── Reset ─────────────────────────────────────────────────────────── */}
@@ -104,22 +104,22 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
         <ResetIcon />
       </SimBtn>
 
-      {/* ── Tick counter ──────────────────────────────────────────────────── */}
+      {/* ── Tick counter (hidden on xs) ────────────────────────────────────── */}
       <div
-        className="px-2 py-0.5 bg-[#0a0d12] border border-[#1e2a3a] rounded text-[10px] font-mono text-slate-500 select-none"
+        className="hidden sm:block px-2 py-0.5 bg-[#0a0d12] border border-[#1e2a3a] rounded text-[10px] font-mono text-slate-500 select-none"
         title="Current tick"
       >
         t={tick}
       </div>
 
-      {/* ── Clock controls (only when CLOCK present) ──────────────────────── */}
+      {/* ── Clock controls (only when CLOCK present, hidden on xs) ─────────── */}
       {hasClock && (
         <>
-          <div className="w-px h-4 bg-[#1e2a3a]" />
+          <div className="hidden sm:block w-px h-4 bg-[#1e2a3a]" />
 
           {/* CLK state indicator */}
           <div
-            className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono select-none ${
+            className={`hidden sm:flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono select-none ${
               clockState === 1
                 ? 'bg-cyan-900/30 border-cyan-700/40 text-cyan-400'
                 : 'bg-[#0a0d12] border-[#1e2a3a] text-slate-600'
@@ -131,17 +131,19 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
           </div>
 
           {/* Manual pulse */}
-          <SimBtn
-            onClick={manualClockPulse}
-            title="Manual clock pulse (one full cycle)"
-            disabled={running}
-          >
-            <PulseIcon />
-            <span>Pulse</span>
-          </SimBtn>
+          <div className="hidden sm:block">
+            <SimBtn
+              onClick={manualClockPulse}
+              title="Manual clock pulse (one full cycle)"
+              disabled={running}
+            >
+              <PulseIcon />
+              <span className="hidden md:inline">Pulse</span>
+            </SimBtn>
+          </div>
 
           {/* Hz picker */}
-          <div className="relative" ref={clockMenuRef}>
+          <div className="hidden sm:block relative" ref={clockMenuRef}>
             <button
               onClick={() => setShowClockMenu(v => !v)}
               title="Clock frequency settings"
@@ -162,11 +164,11 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
         </>
       )}
 
-      {/* ── Input overrides ───────────────────────────────────────────────── */}
+      {/* ── Input overrides (hidden on xs) ────────────────────────────────── */}
       {inputComponents.length > 0 && (
         <>
-          <div className="w-px h-4 bg-[#1e2a3a]" />
-          <div className="relative">
+          <div className="hidden sm:block w-px h-4 bg-[#1e2a3a]" />
+          <div className="hidden sm:block relative">
             <button
               onClick={() => setShowInputs(v => !v)}
               title="Toggle input values"
@@ -177,7 +179,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
               }`}
             >
               <InputsIcon />
-              <span>Inputs</span>
+              <span className="hidden md:inline">Inputs</span>
               <ChevronIcon />
             </button>
 
@@ -204,7 +206,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
         }`}
       >
         <WaveIcon />
-        <span>
+        <span className="hidden sm:inline">
           {panelMode === 'split' ? 'Split' : panelMode === 'modal' ? 'Modal' : 'Timing'}
         </span>
       </button>

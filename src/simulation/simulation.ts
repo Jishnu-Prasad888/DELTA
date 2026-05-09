@@ -210,8 +210,13 @@ export function extractTraces(graph: CircuitGraph, history: TickSnapshot[]): Sig
         seen.add(pin.netId);
 
         const values = history.map(snap => snap.netValues[pin.netId as string] ?? 'X');
+        let traceLabel = comp.label ? `${comp.label}.${pd.name}` : `${comp.kind}[${cid.slice(-4)}].${pd.name}`;
+        if (comp.label && (comp.kind === 'INPUT' || comp.kind === 'OUTPUT' || comp.kind === 'CLOCK')) {
+          traceLabel = comp.label;
+        }
+
         traces.push({
-          label: comp.label ? `${comp.label}.${pd.name}` : `${comp.kind}[${cid.slice(-4)}].${pd.name}`,
+          label: traceLabel,
           kind:  comp.kind === 'CLOCK' ? 'clock' : isOutput ? 'output' : 'input',
           netId: pin.netId,
           values,

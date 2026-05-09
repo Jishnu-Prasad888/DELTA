@@ -31,9 +31,33 @@ export function addComponent(
     netId: null,
   }));
 
+  let label: string | undefined;
+  if (kind === 'INPUT') {
+    let max = 0;
+    for (const id in graph.components) {
+      const c = graph.components[id as ComponentId];
+      if (c.kind === 'INPUT' && c.label?.startsWith('IN ')) {
+        const num = parseInt(c.label.slice(3), 10);
+        if (!isNaN(num) && num > max) max = num;
+      }
+    }
+    label = `IN ${max + 1}`;
+  } else if (kind === 'OUTPUT') {
+    let max = 0;
+    for (const id in graph.components) {
+      const c = graph.components[id as ComponentId];
+      if (c.kind === 'OUTPUT' && c.label?.startsWith('OP ')) {
+        const num = parseInt(c.label.slice(3), 10);
+        if (!isNaN(num) && num > max) max = num;
+      }
+    }
+    label = `OP ${max + 1}`;
+  }
+
   const component: Component = {
     id: componentId, kind, position, rotation: 0,
     pinIds: newPins.map(p => p.id),
+    ...(label ? { label } : {}),
   };
 
   const newPinMap: Record<string, Pin> = {};

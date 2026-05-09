@@ -13,6 +13,9 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 
     const renderer = new CircuitRenderer(canvas);
     rendererRef.current = renderer;
+    // Sync dimensions immediately after mount
+    renderer.resize();
+    renderer.markAllDirty();
 
     const toolMgr = new ToolManager(renderer, () => useStore.getState());
     toolMgrRef.current = toolMgr;

@@ -12,6 +12,10 @@ export function Canvas() {
   const viewport     = useStore(s => s.interaction.viewport);
   const wireActive   = useStore(s => s.interaction.wireDraw.active);
 
+  const onDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+  }, []);
+
   const onDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
@@ -19,7 +23,7 @@ export function Canvas() {
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
-    const kind = e.dataTransfer.getData('component-kind') as GateKind;
+    const kind = (e.dataTransfer.getData('application/x-logisim-component') || e.dataTransfer.getData('text/plain')) as GateKind;
     if (!kind) return;
     const renderer = rendererRef.current;
     if (!renderer) return;
@@ -40,22 +44,23 @@ export function Canvas() {
 
   return (
     <div
-      className={`relative flex-1 overflow-hidden bg-[#0d0f14] ${cursorClass}`}
+      className={`relative w-full h-full flex-1 overflow-hidden bg-[#0d0f14] ${cursorClass}`}
+      onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full"
-        style={{ display: 'block' }}
+        className="absolute inset-0"
         onMouseDown={onMouseDown}
       />
 
       {/* Wire drawing status bar */}
       {wireActive && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-green-900/80 border border-green-500/40 text-green-300 text-xs font-mono rounded-full backdrop-blur pointer-events-none select-none flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse inline-block" />
-          Drawing wire — click pin or canvas to route · Right-click or Esc to cancel · Backspace to undo step
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-green-900/80 border border-green-500/40 text-green-300 text-xs font-mono rounded-full backdrop-blur pointer-events-none select-none flex items-center gap-2 whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden">
+          <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse inline-block flex-shrink-0" />
+          <span className="hidden sm:inline">Drawing wire — click pin or canvas to route · Right-click or Esc to cancel · Backspace to undo step</span>
+          <span className="sm:hidden">Drawing wire · Esc to cancel</span>
         </div>
       )}
 
@@ -65,16 +70,33 @@ export function Canvas() {
 }
 
 function ToolHint({ tool, wireActive }: { tool: string; wireActive: boolean }) {
-  const hints: Record<string, string> = {
-    select: 'Click to select · Drag to move · Shift+click for multi-select · Drag canvas to box-select',
-    wire:   wireActive
-      ? 'Click pin/wire to finish · Click empty to add bend · Backspace to remove last bend'
-      : 'Click a pin to start wiring · Right-click or Esc to cancel',
-    pan:    'Drag to pan · Scroll to zoom · Middle-mouse pans in any mode',
+  const hints: Record<string, { full: string; short: string }> = {
+    select: {
+      full:  'Click to select · Drag to move · Shift+click for multi-select · Drag canvas to box-select',
+      short: 'Click=select · Drag=move',
+    },
+    wire: wireActive
+      ? {
+          full:  'Click pin/wire to finish · Click empty to add bend · Backspace to remove last bend',
+          short: 'Click=route · Backspace=undo',
+        }
+      : {
+          full:  'Click a pin to start wiring · Right-click or Esc to cancel',
+          short: 'Click pin to wire',
+        },
+    pan: {
+      full:  'Drag to pan · Scroll to zoom · Middle-mouse pans in any mode',
+      short: 'Drag=pan · Scroll=zoom',
+    },
   };
+
+  const hint = hints[tool];
+  if (!hint) return null;
+
   return (
-    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-[#0d1117]/90 backdrop-blur rounded-full border border-[#1e2a3a] text-[10px] font-mono text-slate-500 pointer-events-none select-none whitespace-nowrap">
-      {hints[tool] ?? ''}
+    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-[#0d1117]/90 backdrop-blur rounded-full border border-[#1e2a3a] text-[10px] font-mono text-slate-500 pointer-events-none select-none whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden text-ellipsis">
+      <span className="hidden sm:inline">{hint.full}</span>
+      <span className="sm:hidden">{hint.short}</span>
     </div>
   );
 }
