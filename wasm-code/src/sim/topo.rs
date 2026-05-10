@@ -34,12 +34,22 @@ pub fn topological_order(circuit: &FlatCircuit) -> Vec<usize> {
     }
 
     let mut queue: VecDeque<usize> = VecDeque::new();
-    for (ci, comp) in circuit.components.iter().enumerate() {
-        let kind = GateKind::from_u8(comp.kind);
-        if in_degree[ci] == 0 || matches!(kind, GateKind::Input | GateKind::Clock) {
-            queue.push_back(ci);
-        }
+
+// Pass 1: Input and Clock sources always go first
+for (ci, comp) in circuit.components.iter().enumerate() {
+    let kind = GateKind::from_u8(comp.kind);
+    if matches!(kind, GateKind::Input | GateKind::Clock) {
+        queue.push_back(ci);  // push_back is fine, order between inputs doesn't matter
     }
+}
+
+// Pass 2: everything else with no dependencies
+for (ci, comp) in circuit.components.iter().enumerate() {
+    let kind = GateKind::from_u8(comp.kind);
+    if !matches!(kind, GateKind::Input | GateKind::Clock) && in_degree[ci] == 0 {
+        queue.push_back(ci);
+    }
+}
 
     let mut order: Vec<usize> = Vec::with_capacity(n);
     while let Some(ci) = queue.pop_front() {

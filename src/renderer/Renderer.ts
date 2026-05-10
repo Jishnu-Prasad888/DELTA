@@ -310,7 +310,7 @@ export class CircuitRenderer {
         fillColor = outColor;
         fillAlpha = 1.0;
         g.lineStyle(selected ? 3 : 2, outColor, 1);
-      } else if (val === 0) {
+      } else if (val === 0 || val === 2 || val === 'X') { // 0 and 2 (unknown) both render as LOW
         fillColor = darken(outColor, 0.7);
         fillAlpha = 0.8;
       }

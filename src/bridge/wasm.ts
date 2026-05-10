@@ -170,7 +170,8 @@ export function graphToFlat(graph: CircuitGraph): FlatCircuit {
 
   const nets: FlatNet[] = netIds.map((id, i) => {
     const v = graph.nets[id].value;
-    return { idx: i, value: (v === 1 ? 1 : v === 0 ? 0 : 2) as SigVal };
+    // Default unknown nets to LOW (0) so outputs are never mid-state on boot.
+    return { idx: i, value: (v === 1 ? 1 : 0) as SigVal };
   });
 
   const components: FlatComponent[] = compIds.map((cid, i) => {

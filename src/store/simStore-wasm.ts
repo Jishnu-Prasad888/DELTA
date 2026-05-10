@@ -166,7 +166,7 @@ export const useSimStore = create<SimStore>()(
     function requestTraces() {
       const graph  = useStore.getState().graph;
       const labels = buildNetLabels(graph);
-      bridge.getTraces(labels);
+      setTimeout(() => bridge.getTraces(labels), 0);
     }
 
     // ── Initial state ─────────────────────────────────────────────────────────

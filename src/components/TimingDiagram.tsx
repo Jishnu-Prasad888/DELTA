@@ -249,8 +249,8 @@ function WaveRow({ trace, y0 }: { trace: SignalTrace; y0: number }) {
     const v  = vals[i];
     const x1 = i * TICK_W;
     const x2 = (i + 1) * TICK_W;
-    // 0=LOW → loY, 1=HIGH → hiY, 2=UNKNOWN → midY
-    const yV = v === 1 ? hiY : v === 0 ? loY : midY;
+    // 0=LOW → loY, 1=HIGH → hiY, 2=UNKNOWN → midY (now rendered as LOW)
+    const yV = v === 1 ? hiY : loY;
 
     if (prevVal !== null && prevVal !== v) {
       const prevY = prevVal === 1 ? hiY : prevVal === 0 ? loY : midY;
@@ -264,10 +264,6 @@ function WaveRow({ trace, y0 }: { trace: SignalTrace; y0: number }) {
     if (v === 1) {
       fillRects.push(
         <rect key={i} x={x1} y={hiY} width={TICK_W} height={loY - hiY} fill={color} opacity={0.12} />
-      );
-    } else if (v === 2) {
-      fillRects.push(
-        <rect key={i} x={x1} y={hiY} width={TICK_W} height={loY - hiY} fill={SIG_X} opacity={0.4} />
       );
     }
 
@@ -318,7 +314,7 @@ function buildFullSVG(traces: SignalTrace[], totalTicks: number): string {
       const v  = vals[i];
       const x1 = LABEL_W + i * TICK_W;
       const x2 = LABEL_W + (i + 1) * TICK_W;
-      const yV = v === 1 ? hiY : v === 0 ? loY : midY;
+      const yV = v === 1 ? hiY : loY;
 
       if (prevVal !== null && prevVal !== v) {
         const prevY = prevVal === 1 ? hiY : prevVal === 0 ? loY : midY;
@@ -328,7 +324,6 @@ function buildFullSVG(traces: SignalTrace[], totalTicks: number): string {
       }
 
       if (v === 1) lines.push(`<rect x="${x1}" y="${hiY}" width="${TICK_W}" height="${loY - hiY}" fill="${color}" opacity="0.12"/>`);
-      else if (v === 2) lines.push(`<rect x="${x1}" y="${hiY}" width="${TICK_W}" height="${loY - hiY}" fill="${SIG_X}" opacity="0.4"/>`);
 
       pathParts.push(`L${x2},${yV}`);
       prevVal = v;
