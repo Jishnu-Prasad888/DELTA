@@ -332,7 +332,9 @@ export const useStore = create<CircuitStore>()(
 
         // First split the target wire at 'at', then finish normally onto that junction
         let g = get().graph;
-        g = splitWireOp(g, wireId, at);
+        const splitRes = splitWireOp(g, wireId, at);
+        g = splitRes.graph;
+        const jPinId = splitRes.junctionPinId;
 
         const allPts = [...wd.waypoints];
         const last   = allPts[allPts.length - 1];
@@ -354,10 +356,11 @@ export const useStore = create<CircuitStore>()(
           const segTo   = allPts[i + 1];
           if (segFrom.x === segTo.x && segFrom.y === segTo.y) continue;
           const isFirst = i === 0;
+          const isLast  = i === allPts.length - 2;
           const result  = addWireToNet(
             g, wd.netId, segFrom, segTo,
             isFirst ? (wd.startPin ?? undefined) : undefined,
-            undefined,
+            isLast  ? jPinId : undefined,
             get().wireColor,
           );
           g = result.graph;
@@ -390,7 +393,7 @@ export const useStore = create<CircuitStore>()(
       },
 
       splitWire: (wireId, at) => {
-        set(s => { s.graph = splitWireOp(s.graph, wireId, at); });
+        set(s => { s.graph = splitWireOp(s.graph, wireId, at).graph; });
       },
 
       // ── Selection ───────────────────────────────────────────────────────────

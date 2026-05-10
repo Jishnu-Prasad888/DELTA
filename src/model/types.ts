@@ -28,7 +28,7 @@ export interface Rect {
 }
 
 // ─── Component Types ──────────────────────────────────────────────────────────
-export type BuiltinGateKind = 'AND' | 'OR' | 'NOT' | 'INPUT' | 'OUTPUT' | 'CLOCK';
+export type BuiltinGateKind = 'AND' | 'OR' | 'NOT' | 'INPUT' | 'OUTPUT' | 'CLOCK' | 'JUNCTION';
 export type GateKind = BuiltinGateKind | string; // string allows custom component kinds
 
 export interface ComponentDef {
@@ -148,6 +148,11 @@ export const BUILTIN_COMPONENT_DEFS: Record<BuiltinGateKind, ComponentDef> = {
     kind: 'CLOCK', width: 2, height: 2,
     inputs:  [],
     outputs: [{ name: 'Q', offsetX: 2, offsetY: 1 }],
+  },
+  JUNCTION: {
+    kind: 'JUNCTION', width: 0.5, height: 0.5,
+    inputs:  [],
+    outputs: [{ name: '', offsetX: 0, offsetY: 0 }],
   },
 };
 

@@ -64,6 +64,7 @@ export function evaluate(
 
     for (const cid in graph.components) {
       const comp = graph.components[cid as ComponentId];
+      if (comp.kind === 'JUNCTION') continue;
       const def  = getComponentDef(comp.kind);
       if (!def) continue;
 

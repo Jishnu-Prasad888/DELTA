@@ -325,23 +325,26 @@ export class CircuitRenderer {
       case 'INPUT':  this.drawInputGate(g, pw, ph);  break;
       case 'OUTPUT': this.drawOutputGate(g, pw, ph); break;
       case 'CLOCK':  this.drawClockGate(g, pw, ph);  break;
+      case 'JUNCTION': this.drawJunctionGate(g, pw, ph); break;
       default:       this.drawCustomGate(g, pw, ph, def.inputs.length, def.outputs.length); break;
     }
     g.endFill();
     container.addChild(g);
 
-    // Label
-    const labelText = comp.label ?? comp.kind;
-    const fontSize  = Math.min(10, Math.max(7, pw / (labelText.length * 0.75)));
-    const label = new PIXI.Text(labelText, {
-      fontFamily: 'JetBrains Mono, monospace',
-      fontSize,
-      fill: C.text,
-      align: 'center',
-    });
-    label.x = pw / 2 - label.width / 2;
-    label.y = ph / 2 - label.height / 2;
-    container.addChild(label);
+    if (comp.kind !== 'JUNCTION') {
+      // Label
+      const labelText = comp.label ?? comp.kind;
+      const fontSize  = Math.min(10, Math.max(7, pw / (labelText.length * 0.75)));
+      const label = new PIXI.Text(labelText, {
+        fontFamily: 'JetBrains Mono, monospace',
+        fontSize,
+        fill: C.text,
+        align: 'center',
+      });
+      label.x = pw / 2 - label.width / 2;
+      label.y = ph / 2 - label.height / 2;
+      container.addChild(label);
+    }
 
     // Pin dots + pin name labels
     const allPins = [...def.inputs, ...def.outputs];
@@ -417,6 +420,11 @@ export class CircuitRenderer {
     g.lineTo(s * 2, cy - 4); g.lineTo(s * 2, cy + 4);
     g.lineTo(s * 3, cy + 4); g.lineTo(s * 3, cy - 4);
     g.lineTo(s * 4, cy - 4);
+  }
+  private drawJunctionGate(g: PIXI.Graphics, w: number, h: number) {
+    g.lineStyle(0);
+    g.beginFill(C.junction, 1);
+    g.drawCircle(0, 0, 5);
   }
   private drawCustomGate(g: PIXI.Graphics, w: number, h: number, numIn: number, numOut: number) {
     g.drawRoundedRect(0, 0, w, h, 6);

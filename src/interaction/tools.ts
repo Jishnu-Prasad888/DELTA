@@ -35,7 +35,11 @@ export abstract class Tool {
       if (!def) continue;
       const x1 = comp.position.x * GRID, y1 = comp.position.y * GRID;
       const x2 = x1 + def.width * GRID,  y2 = y1 + def.height * GRID;
-      if (worldX >= x1 && worldX <= x2 && worldY >= y1 && worldY <= y2) return cid as ComponentId;
+      if (comp.kind === 'JUNCTION') {
+        if (Math.hypot(worldX - x1, worldY - y1) <= 8) return cid as ComponentId;
+      } else {
+        if (worldX >= x1 && worldX <= x2 && worldY >= y1 && worldY <= y2) return cid as ComponentId;
+      }
     }
     return null;
   }
