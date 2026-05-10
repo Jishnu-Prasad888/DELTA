@@ -63,6 +63,7 @@ export class CircuitRenderer {
   private viewport = { x: 0, y: 0, scale: 1 };
   private wireColorNum:  number = 0x22c55e;
   private wireColorHover: number = 0x86efac;
+  private netValues: Record<string, import('../simulation/simulation').SigVal> = {};
 
   constructor(canvas: HTMLCanvasElement) {
     const parent = canvas.parentElement!;
@@ -187,7 +188,17 @@ export class CircuitRenderer {
     this.wireColorNum   = hexToNum(hex);
     this.wireColorHover = lighten(this.wireColorNum);
     for (const id in this.graph?.wires ?? {}) this.dirtyWires.add(id as WireId);
+    // Also re-render selected components to reflect new color immediately
+    for (const id of this.selectedComponentIds) this.dirtyComponents.add(id);
     this.dirtyOverlay = true;
+  }
+
+  setNetValues(vals: Record<string, import('../simulation/simulation').SigVal>): void {
+    this.netValues = vals;
+    for (const id in this.graph?.components ?? {}) {
+      const c = this.graph.components[id as ComponentId];
+      if (c.kind === 'OUTPUT') this.dirtyComponents.add(id as ComponentId);
+    }
   }
 
   screenToWorld(sx: number, sy: number): Vec2 {
@@ -284,7 +295,28 @@ export class CircuitRenderer {
     const g = new PIXI.Graphics();
     const border = selected ? C.componentSelected : hovered ? C.componentHover : C.componentBorder;
     g.lineStyle(selected ? 2.5 : 1.5, border, 1);
-    g.beginFill(C.component, 0.97);
+    
+    let fillColor = C.component;
+    let fillAlpha = 0.97;
+
+    if (comp.kind === 'OUTPUT') {
+      const pinId = comp.pinIds[0];
+      const pin = this.graph.pins[pinId];
+      const val = pin?.netId ? (this.netValues[pin.netId] ?? 'X') : 'X';
+      
+      const outColor = comp.color ? hexToNum(comp.color) : 0x22c55e;
+      
+      if (val === 1) {
+        fillColor = outColor;
+        fillAlpha = 1.0;
+        g.lineStyle(selected ? 3 : 2, outColor, 1);
+      } else if (val === 0) {
+        fillColor = darken(outColor, 0.7);
+        fillAlpha = 0.8;
+      }
+    }
+
+    g.beginFill(fillColor, fillAlpha);
 
     switch (comp.kind) {
       case 'AND':    this.drawAndGate(g, pw, ph);    break;
@@ -573,5 +605,12 @@ function lighten(num: number): number {
   const r = Math.min(255, ((num >> 16) & 0xff) + 80);
   const g = Math.min(255, ((num >>  8) & 0xff) + 80);
   const b = Math.min(255,  (num        & 0xff)  + 80);
+  return (r << 16) | (g << 8) | b;
+}
+
+function darken(num: number, factor: number): number {
+  const r = Math.floor(((num >> 16) & 0xff) * (1 - factor));
+  const g = Math.floor(((num >>  8) & 0xff) * (1 - factor));
+  const b = Math.floor((num         & 0xff) * (1 - factor));
   return (r << 16) | (g << 8) | b;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { CircuitRenderer } from '../renderer/Renderer';
 import { ToolManager, handleWheel } from '../interaction/tools';
 import { useStore } from '../store';
+import { useSimStore } from '../store/simStore';
 
 export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) {
   const rendererRef = useRef<CircuitRenderer | null>(null);
@@ -68,8 +69,15 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       }
     });
 
+    const unsubSim = useSimStore.subscribe((state, prev) => {
+      if (state.netValues !== prev.netValues) {
+        renderer.setNetValues(state.netValues);
+      }
+    });
+
     // Initial render
     renderer.update(useStore.getState().graph);
+    renderer.setNetValues(useSimStore.getState().netValues);
     const vp = useStore.getState().interaction.viewport;
     renderer.setViewport(vp.x, vp.y, vp.scale);
 
@@ -106,6 +114,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 
     return () => {
       unsub();
+      unsubSim();
       canvas.removeEventListener('pointerdown',   onDown);
       canvas.removeEventListener('pointermove',   onMove);
       canvas.removeEventListener('pointerup',     onUp);

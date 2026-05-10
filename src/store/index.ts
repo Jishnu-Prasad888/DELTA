@@ -579,9 +579,9 @@ export const useStore = create<CircuitStore>()(
         const prev = get().graph;
         set(s => {
           s.wireColor = color;
+          let changed = false;
+          let g = s.graph;
           if (s.selection.selectedWireIds.size > 0) {
-            let changed = false;
-            let g = s.graph;
             for (const wid of s.selection.selectedWireIds) {
               const w = g.wires[wid];
               if (w && w.color !== color) {
@@ -589,8 +589,17 @@ export const useStore = create<CircuitStore>()(
                 changed = true;
               }
             }
-            if (changed) { pushHistory(s, prev); s.graph = g; }
           }
+          if (s.selection.selectedComponentIds.size > 0) {
+            for (const cid of s.selection.selectedComponentIds) {
+              const c = g.components[cid];
+              if (c && c.kind === 'OUTPUT' && c.color !== color) {
+                g = { ...g, components: { ...g.components, [cid]: { ...c, color } } };
+                changed = true;
+              }
+            }
+          }
+          if (changed) { pushHistory(s, prev); s.graph = g; }
         });
       },
     })),

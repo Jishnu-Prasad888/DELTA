@@ -185,6 +185,7 @@ export interface SignalTrace {
   kind:   'input' | 'output' | 'clock' | 'wire';
   netId:  string;
   values: SigVal[];   // one per history tick
+  color?: string;
 }
 
 export function extractTraces(graph: CircuitGraph, history: TickSnapshot[]): SignalTrace[] {
@@ -220,6 +221,7 @@ export function extractTraces(graph: CircuitGraph, history: TickSnapshot[]): Sig
           kind:  comp.kind === 'CLOCK' ? 'clock' : isOutput ? 'output' : 'input',
           netId: pin.netId,
           values,
+          color: comp.color,
         });
       });
     }

@@ -58,13 +58,13 @@ export const EXAMPLE_CIRCUIT = {
     "n_0001": {
       id: "n_0001", value: "X",
       pinIds: ["p_0001", "p_0003"],
-      wireIds: ["w_0001", "w_0002"],
+      wireIds: ["w_0001"],
       junctionIds: []
     },
     "n_0002": {
       id: "n_0002", value: "X",
       pinIds: ["p_0002", "p_0004"],
-      wireIds: ["w_0003", "w_0004"],
+      wireIds: ["w_0003"],
       junctionIds: []
     },
     "n_0003": {
@@ -81,12 +81,10 @@ export const EXAMPLE_CIRCUIT = {
     }
   },
   wires: {
-    "w_0001": { id: "w_0001", netId: "n_0001", from: { x: 4,  y: 4  }, to: { x: 8, y: 4  } },
-    "w_0002": { id: "w_0002", netId: "n_0001", from: { x: 4,  y: 4  }, to: { x: 4, y: 4.5 } },
-    "w_0003": { id: "w_0003", netId: "n_0002", from: { x: 4,  y: 9  }, to: { x: 8, y: 9  } },
-    "w_0004": { id: "w_0004", netId: "n_0002", from: { x: 8,  y: 9  }, to: { x: 8, y: 6.5 } },
-    "w_0005": { id: "w_0005", netId: "n_0003", from: { x: 12, y: 5.5 }, to: { x: 16, y: 6 } },
-    "w_0006": { id: "w_0006", netId: "n_0004", from: { x: 19, y: 6  }, to: { x: 23, y: 6 } }
+    "w_0001": { id: "w_0001", netId: "n_0001", from: { x: 4,  y: 4  }, to: { x: 8,  y: 4.5 }, fromPin: "p_0001", toPin: "p_0003" },
+    "w_0003": { id: "w_0003", netId: "n_0002", from: { x: 4,  y: 9  }, to: { x: 8,  y: 6.5 }, fromPin: "p_0002", toPin: "p_0004" },
+    "w_0005": { id: "w_0005", netId: "n_0003", from: { x: 12, y: 5.5 }, to: { x: 16, y: 6   }, fromPin: "p_0005", toPin: "p_0006" },
+    "w_0006": { id: "w_0006", netId: "n_0004", from: { x: 19, y: 6   }, to: { x: 23, y: 6   }, fromPin: "p_0007", toPin: "p_0008" }
   },
   junctions: {},
   componentOrder: ["c_0001", "c_0002", "c_0003", "c_0004", "c_0005"]

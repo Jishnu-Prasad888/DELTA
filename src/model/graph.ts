@@ -31,28 +31,19 @@ export function addComponent(
     netId: null,
   }));
 
-  let label: string | undefined;
-  if (kind === 'INPUT') {
-    let max = 0;
-    for (const id in graph.components) {
-      const c = graph.components[id as ComponentId];
-      if (c.kind === 'INPUT' && c.label?.startsWith('IN ')) {
-        const num = parseInt(c.label.slice(3), 10);
-        if (!isNaN(num) && num > max) max = num;
-      }
+  let prefix = kind as string;
+  if (kind === 'INPUT') prefix = 'IN';
+  else if (kind === 'OUTPUT') prefix = 'OP';
+
+  let max = 0;
+  for (const id in graph.components) {
+    const c = graph.components[id as ComponentId];
+    if (c.kind === kind && c.label?.startsWith(`${prefix} `)) {
+      const num = parseInt(c.label.slice(prefix.length + 1), 10);
+      if (!isNaN(num) && num > max) max = num;
     }
-    label = `IN ${max + 1}`;
-  } else if (kind === 'OUTPUT') {
-    let max = 0;
-    for (const id in graph.components) {
-      const c = graph.components[id as ComponentId];
-      if (c.kind === 'OUTPUT' && c.label?.startsWith('OP ')) {
-        const num = parseInt(c.label.slice(3), 10);
-        if (!isNaN(num) && num > max) max = num;
-      }
-    }
-    label = `OP ${max + 1}`;
   }
+  const label = `${prefix} ${max + 1}`;
 
   const component: Component = {
     id: componentId, kind, position, rotation: 0,

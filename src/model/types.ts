@@ -61,6 +61,7 @@ export interface Component {
   readonly position: Vec2;
   readonly rotation: 0 | 90 | 180 | 270;
   readonly label?: string;
+  readonly color?: string;
   readonly pinIds: readonly PinId[];
 }
 

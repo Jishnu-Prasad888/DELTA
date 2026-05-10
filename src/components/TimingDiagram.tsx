@@ -123,11 +123,11 @@ export function TimingDiagram({ mode, onClose }: Props) {
               >
                 <span
                   className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                  style={{ background: SIG_COLOR[tr.kind] ?? '#64748b' }}
+                  style={{ background: tr.color ?? SIG_COLOR[tr.kind] ?? '#64748b' }}
                 />
                 <span
                   className="text-[9px] font-mono truncate"
-                  style={{ color: SIG_COLOR[tr.kind] ?? '#94a3b8' }}
+                  style={{ color: tr.color ?? SIG_COLOR[tr.kind] ?? '#94a3b8' }}
                   title={tr.label}
                 >
                   {tr.label}
@@ -234,7 +234,7 @@ function WaveformContent({
 }
 
 function WaveRow({ trace, y0 }: { trace: SignalTrace; y0: number }) {
-  const color = SIG_COLOR[trace.kind] ?? '#94a3b8';
+  const color = trace.color ?? SIG_COLOR[trace.kind] ?? '#94a3b8';
   const hiY   = y0 + 4;
   const loY   = y0 + ROW_H - 4;
   const midY  = y0 + ROW_H / 2;
@@ -334,7 +334,7 @@ function buildFullSVG(
   // Signal rows
   traces.forEach((tr, ri) => {
     const y0    = HEADER_H + ri * ROW_H;
-    const color = SIG_COLOR[tr.kind] ?? '#94a3b8';
+    const color = tr.color ?? SIG_COLOR[tr.kind] ?? '#94a3b8';
     const hiY   = y0 + 4;
     const loY   = y0 + ROW_H - 4;
     const midY  = y0 + ROW_H / 2;
