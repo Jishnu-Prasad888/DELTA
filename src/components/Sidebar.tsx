@@ -34,6 +34,36 @@ export function Sidebar({ onClose }: SidebarProps) {
   const [showAddModal, setShowAddModal]   = useState(false);
   const [customItems, setCustomItems]     = useState<PaletteItem[]>([]);
   const [expandCustom, setExpandCustom]   = useState(true);
+  const [expandTools, setExpandTools]     = useState(true);
+  const [expandBuiltin, setExpandBuiltin] = useState(true);
+  const [expandShortcuts, setExpandShortcuts] = useState(true);
+
+  const [sidebarWidth, setSidebarWidth] = useState(208);
+  const draggingRef = React.useRef(false);
+  const startXRef   = React.useRef(0);
+  const startWRef   = React.useRef(208);
+
+  const onDragStart = useCallback((e: React.MouseEvent) => {
+    draggingRef.current = true;
+    startXRef.current   = e.clientX;
+    startWRef.current   = sidebarWidth;
+    e.preventDefault();
+  }, [sidebarWidth]);
+
+  React.useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!draggingRef.current) return;
+      const delta = e.clientX - startXRef.current;
+      setSidebarWidth(Math.max(140, Math.min(400, startWRef.current + delta)));
+    };
+    const onUp = () => { draggingRef.current = false; };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup',   onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup',   onUp);
+    };
+  }, []);
 
   const handleDragStart = useCallback((e: React.DragEvent, kind: GateKind) => {
     e.dataTransfer.setData('application/x-logisim-component', kind);
@@ -65,7 +95,14 @@ export function Sidebar({ onClose }: SidebarProps) {
 
   return (
     <>
-      <aside className="flex flex-col h-full bg-[#0d1117] border-r border-[#1e2a3a] w-52 flex-shrink-0 select-none overflow-y-auto">
+      <aside 
+        style={{ width: sidebarWidth }}
+        className="flex flex-col h-full bg-[#0d1117] border-r border-[#1e2a3a] flex-shrink-0 select-none overflow-y-auto relative"
+      >
+        <div
+          onMouseDown={onDragStart}
+          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-600/40 z-10 transition-colors hidden md:block"
+        />
 
         {/* ── Mobile close button ───────────────────────────────────────────── */}
         <div className="md:hidden flex items-center justify-between px-3 py-2 border-b border-[#1e2a3a]">
@@ -80,108 +117,138 @@ export function Sidebar({ onClose }: SidebarProps) {
 
         {/* ── Tool buttons ─────────────────────────────────────────────────── */}
         <div className="p-3 border-b border-[#1e2a3a]">
-          <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest mb-2">Tools</p>
-          <div className="flex gap-1">
-            {([
-              { id: 'select', label: '↖ Select', key: 'V' },
-              { id: 'wire',   label: '⌇ Wire',   key: 'W' },
-              { id: 'pan',    label: '✥ Pan',    key: 'H' },
-            ] as const).map(tool => (
-              <button
-                key={tool.id}
-                title={`${tool.id} (${tool.key})`}
-                onClick={() => handleToolClick(tool.id)}
-                className={`flex-1 py-1.5 rounded text-[10px] font-mono capitalize transition-all ${
-                  activeTool === tool.id
-                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30'
-                    : 'bg-[#0a0d12] text-slate-500 hover:text-slate-200 hover:bg-[#1e2a3a]'
-                }`}
-              >
-                {tool.label}
-              </button>
-            ))}
-          </div>
+          <button
+            onClick={() => setExpandTools(v => !v)}
+            className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest mb-2 transition-colors"
+          >
+            <span>Tools</span>
+            <span>{expandTools ? '▾' : '▸'}</span>
+          </button>
+          {expandTools && (
+            <div className="flex gap-1">
+              {([
+                { id: 'select', label: '↖ Select', key: 'V' },
+                { id: 'wire',   label: '⌇ Wire',   key: 'W' },
+                { id: 'pan',    label: '✥ Pan',    key: 'H' },
+              ] as const).map(tool => (
+                <button
+                  key={tool.id}
+                  title={`${tool.id} (${tool.key})`}
+                  onClick={() => handleToolClick(tool.id)}
+                  className={`flex-1 py-1.5 rounded text-[10px] font-mono capitalize transition-all ${
+                    activeTool === tool.id
+                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30'
+                      : 'bg-[#0a0d12] text-slate-500 hover:text-slate-200 hover:bg-[#1e2a3a]'
+                  }`}
+                >
+                  {tool.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── Built-in component palette ────────────────────────────────────── */}
         <div className="p-3 border-b border-[#1e2a3a]">
-          <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest mb-2">Built-in</p>
-          <div className="grid grid-cols-2 gap-1.5">
-            {BUILTIN_PALETTE.map(item => (
-              <PaletteCard
-                key={item.kind}
-                item={item}
-                onDragStart={handleDragStart}
-                onClick={() => {
-                  addComponent(item.kind, { x: 10, y: 10 });
-                  onClose?.();
-                }}
-              />
-            ))}
-          </div>
+          <button
+            onClick={() => setExpandBuiltin(v => !v)}
+            className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest mb-2 transition-colors"
+          >
+            <span>Built-in</span>
+            <span>{expandBuiltin ? '▾' : '▸'}</span>
+          </button>
+          {expandBuiltin && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {BUILTIN_PALETTE.map(item => (
+                <PaletteCard
+                  key={item.kind}
+                  item={item}
+                  onDragStart={handleDragStart}
+                  onClick={() => {
+                    addComponent(item.kind, { x: 10, y: 10 });
+                    onClose?.();
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
+        <div className="flex-1 min-h-[1rem]" />
+
         {/* ── Custom components ────────────────────────────────────────────── */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="border-t border-[#1e2a3a]">
           <div className="p-3">
             <div className="flex items-center justify-between mb-2">
               <button
                 onClick={() => setExpandCustom(v => !v)}
-                className="flex items-center gap-1 text-[10px] font-mono text-slate-600 uppercase tracking-widest hover:text-slate-400 transition-colors"
+                className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest transition-colors"
               >
-                <span>{expandCustom ? '▾' : '▸'}</span>
                 <span>Custom ({customItems.length})</span>
+                <span>{expandCustom ? '▾' : '▸'}</span>
               </button>
             </div>
 
-            {expandCustom && customItems.length > 0 && (
-              <div className="grid grid-cols-2 gap-1.5 mb-2">
-                {customItems.map(item => (
-                  <PaletteCard
-                    key={item.kind}
-                    item={item}
-                    onDragStart={handleDragStart}
-                    onClick={() => addComponent(item.kind, { x: 10, y: 10 })}
-                  />
-                ))}
-              </div>
-            )}
+            {expandCustom && (
+              <>
+                {customItems.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1.5 mb-2">
+                    {customItems.map(item => (
+                      <PaletteCard
+                        key={item.kind}
+                        item={item}
+                        onDragStart={handleDragStart}
+                        onClick={() => addComponent(item.kind, { x: 10, y: 10 })}
+                      />
+                    ))}
+                  </div>
+                )}
 
-            {expandCustom && customItems.length === 0 && (
-              <p className="text-[10px] font-mono text-slate-700 italic mb-2">
-                No custom components yet.
-              </p>
-            )}
+                {customItems.length === 0 && (
+                  <p className="text-[10px] font-mono text-slate-700 italic mb-2">
+                    No custom components yet.
+                  </p>
+                )}
 
-            {/* Add component button */}
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="w-full py-2 rounded border border-dashed border-[#2a3a4a] hover:border-blue-500/50 hover:bg-blue-950/20 text-[10px] font-mono text-slate-600 hover:text-blue-400 transition-all flex items-center justify-center gap-1.5"
-            >
-              <span className="text-sm leading-none">+</span>
-              <span>New Component</span>
-            </button>
+                {/* Add component button */}
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="w-full py-2 rounded border border-dashed border-[#2a3a4a] hover:border-blue-500/50 hover:bg-blue-950/20 text-[10px] font-mono text-slate-600 hover:text-blue-400 transition-all flex items-center justify-center gap-1.5"
+                >
+                  <span className="text-sm leading-none">+</span>
+                  <span>New Component</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
         {/* ── Keyboard shortcuts (hidden on very small heights) ─────────────── */}
         <div className="p-3 border-t border-[#1e2a3a] hidden sm:block">
-          <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest mb-2">Shortcuts</p>
-          <div className="space-y-1 text-[10px] font-mono text-slate-600">
-            {[
-              ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
-              ['Delete', 'Del'], ['Cancel / Esc', 'Esc'],
-              ['Undo', '⌘Z'], ['Redo', '⌘Y'],
-              ['Backspace (wire)', '←'],
-            ].map(([action, key]) => (
-              <div key={action} className="flex justify-between items-center">
-                <span>{action}</span>
-                <kbd className="bg-[#0a0d12] px-1.5 py-0.5 rounded border border-[#1e2a3a] text-slate-500">
-                  {key}
-                </kbd>
-              </div>
-            ))}
-          </div>
+          <button
+            onClick={() => setExpandShortcuts(v => !v)}
+            className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest mb-2 transition-colors"
+          >
+            <span>Shortcuts</span>
+            <span>{expandShortcuts ? '▾' : '▸'}</span>
+          </button>
+          {expandShortcuts && (
+            <div className="space-y-1 text-[10px] font-mono text-slate-600">
+              {[
+                ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
+                ['Delete', 'Del'], ['Cancel / Esc', 'Esc'],
+                ['Undo', '⌘Z'], ['Redo', '⌘Y'],
+                ['Backspace (wire)', '←'],
+              ].map(([action, key]) => (
+                <div key={action} className="flex justify-between items-center">
+                  <span>{action}</span>
+                  <kbd className="bg-[#0a0d12] px-1.5 py-0.5 rounded border border-[#1e2a3a] text-slate-500">
+                    {key}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </aside>
 
