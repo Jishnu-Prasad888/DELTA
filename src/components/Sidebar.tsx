@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import type { GateKind } from '../model/types';
-import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent } from '../model/types';
+import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent, registerCustomComponent } from '../model/types';
 import { useStore } from '../store';
 import { AddComponentModal } from './AddComponentModal';
 
@@ -106,11 +106,11 @@ export function Sidebar({ onClose }: SidebarProps) {
 
   const handleDeleteGroup = useCallback((groupName: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirm(`Delete group "${groupName}" and ALL its custom components?`)) {
+    if (confirm(`Delete group "${groupName}"? Components will be moved to "Ungrouped".`)) {
       const defs = getCustomComponentDefs();
       Object.values(defs).forEach(def => {
         if ((def.group || 'Custom') === groupName) {
-          unregisterCustomComponent(def.kind);
+          registerCustomComponent({ ...def, group: 'Ungrouped' });
         }
       });
       refreshCustomItems();
