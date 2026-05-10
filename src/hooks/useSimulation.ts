@@ -1,59 +1,31 @@
 /**
  * useSimulation.ts
- * React hook that drives the simulation engine.
+ * React hook that drives the WASM simulation engine.
+ *
+ * Changes from original:
+ *   - Removed imports of JS evaluate/initNetValues (WASM handles that now).
+ *   - Graph changes call simStore.reinit() so the WASM engine gets the new
+ *     circuit, instead of calling the old JS reEvaluate().
+ *   - Clock interval is now managed inside simStore-wasm.ts, so this hook
+ *     only needs to react to running/clockHz changes for cleanup on unmount.
  *
  * Placement: src/hooks/useSimulation.ts
  */
 
-import { useEffect, useRef, useCallback } from 'react';
-import { useSimStore } from '../store/simStore';
-import { useStore } from '../store';
-import {
-  evaluate, initNetValues, snapshot, addToHistory,
-} from '../simulation/simulation';
+import { useEffect } from 'react';
+import { useSimStore } from '../store/simStore';   // ← this now resolves to simStore-wasm.ts
+import { useStore }    from '../store';
 
 export function useSimulation() {
-  const clockIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const stopClock = useCallback(() => {
-    if (clockIntervalRef.current !== null) {
-      clearInterval(clockIntervalRef.current);
-      clockIntervalRef.current = null;
-    }
-  }, []);
-
-  // Restart clock whenever running state or Hz changes
-  useEffect(() => {
-    return useSimStore.subscribe((state, prev) => {
-      if (
-        state.running  !== prev.running ||
-        state.clockHz  !== prev.clockHz
-      ) {
-        stopClock();
-        if (state.running) {
-          // Each interval = one HALF-period (toggle clock)
-          const halfPeriodMs = Math.max(16, 500 / state.clockHz);
-          clockIntervalRef.current = setInterval(() => {
-            useSimStore.getState().clockTick();
-          }, halfPeriodMs);
-        }
-      }
-    });
-  }, [stopClock]);
-
-  // When graph changes while running, re-evaluate
+  // When the circuit structure changes, push the new circuit to the WASM engine.
+  // This replaces the old reEvaluate() call.
   useEffect(() => {
     return useStore.subscribe((state, prev) => {
       if (state.graph !== prev.graph) {
-        const sim = useSimStore.getState();
-        if (sim.running) {
-          useSimStore.getState().reEvaluate(state.graph);
-        }
+        // reinit() serialises the graph to FlatCircuit and sends INIT to the worker.
+        useSimStore.getState().reinit();
       }
     });
   }, []);
-
-  useEffect(() => {
-    return () => stopClock();
-  }, [stopClock]);
 }

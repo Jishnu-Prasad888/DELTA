@@ -1,0 +1,15 @@
+{
+  "name": "delta-sim",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "delta_sim_bg.wasm",
+    "delta_sim.js",
+    "delta_sim.d.ts"
+  ],
+  "main": "delta_sim.js",
+  "types": "delta_sim.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
