@@ -1,25 +1,25 @@
 # Model Module
 
 ## Overview
-The `model` module (`src/model/`) defines the fundamental data structures, types, and operations for the circuit graph. It represents the "business logic" data layer of the DELTA simulator.
+The `model` module (`src/model/`) defines the fundamental data structures, types, and logic graph operations for the simulator. It serves as the immutable data backbone of the application.
 
 ## Technical Details
 
 ### `types.ts`
-- Defines branded types for identifiers (`ComponentId`, `WireId`, `PinId`, `NetId`) to prevent accidental mixing of IDs.
-- Contains the core interfaces: `Component`, `Wire`, `Pin`, `Net`, and `Junction`.
-- Defines `ComponentDef` and `COMPONENT_DEFS` which act as the blueprints (width, height, pin offsets) for each logic gate (`GateKind` like AND, OR, NOT).
+- Uses TypeScript branded types (`ComponentId`, `WireId`, `PinId`, `NetId`) to ensure strict compiler safety when referencing graph nodes.
+- **`ComponentDef`**: The static blueprint for every component. It has been expanded to include:
+  - `truthTable`: Pre-baked input/output mappings for custom logical definitions.
+  - `group`: Categorical metadata utilized by the Sidebar to sort components.
+- **`JUNCTION`**: Registered as a true component type of 0.5x0.5 size. Unlike pure visual indicators, representing wire intersections as standard `Component` nodes enables uniform deletion, selection, and tracking logic.
+- **`_customDefs`**: A mutable, session-local registry for custom component definitions created at runtime. Exposes getters and an `unregisterCustomComponent` hook.
 
 ### `graph.ts`
-- Contains the purely functional logic to mutate the circuit graph (without React/Zustand bindings).
-- Manages graph integrity: adding components, creating nets, routing wires, and managing pin connections.
-
-### `ids.ts`
-- Utility functions for generating unique identifiers (often using incrementing counters or UUIDs) when creating new graph entities.
+- Handles immutable graph mutations (e.g., `addComponent`, `addWireToNet`).
+- **Wire Splitting**: `splitWire` detects intersections and automatically instantiates `JUNCTION` components, slicing a single wire into two and updating net topology accordingly.
 
 ### `serialization.ts`
-- Responsible for transforming the in-memory `CircuitGraph` into a stable JSON format (`serializeGraph`) for exporting and saving.
-- Handles parsing and validating incoming JSON (`deserializeGraph`) and safely reconstructing the internal references.
+- Responsible for deeply serializing the `CircuitGraph` into stable JSON format. 
+- Fully compatible with the expanded `JUNCTION` component schema without requiring structural schema versioning.
 
 ### `example.ts`
-- Provides a hardcoded `EXAMPLE_CIRCUIT` used for initial demonstration and testing purposes.
+- Provides `EXAMPLE_CIRCUIT` populated with functional examples utilizing the new timing diagram capable inputs.

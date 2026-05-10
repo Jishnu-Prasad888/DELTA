@@ -1,21 +1,24 @@
 # Store Module
 
 ## Overview
-The `store` module (`src/store/index.ts`) is the central state management hub for the DELTA application, built using **Zustand** combined with **Immer**. It manages the state of the circuit graph, the active tools, user selection, and the undo/redo history stack.
+The `store` module serves as the central data and state management layer for the application. It has been divided into two primary domains: `useStore` (`src/store/index.ts`) for immutable structural editing, and `simStore` (`src/store/simStore.ts`) for high-frequency, mutable simulation state.
 
 ## Technical Details
 
-### State Shape
-- **`graph`**: Holds the current `CircuitGraph` (components, wires, pins, nets, junctions).
-- **`interaction`**: Manages the current interaction state, such as the active `tool` ('select', 'wire', 'pan'), the camera `viewport` (pan offset and zoom scale), and transient tool state (like the current wire segment being drawn).
-- **`selection`**: Keeps track of selected elements using Immers' plugin-enabled `Set` objects (`selectedComponentIds`, `selectedWireIds`).
-- **History**: Uses `history` and `historyIndex` to implement a linear undo/redo stack for the graph state.
+### `index.ts` (Structural Store)
+- Uses **Zustand** + **Immer** to handle operations that structurally modify the circuit.
+- **State Segments**:
+  - `graph`: The primary `CircuitGraph` holding all persistent definitions (components, wires, nets).
+  - `interaction`: UI interaction metadata, selected tools (`select`, `wire`, `pan`), and camera coordinates (`viewport`).
+  - `selection`: Tracking actively selected `ComponentId` and `WireId` elements via Immer-compatible Sets.
+- **Undo/Redo History**: Snapshots the structural graph upon changes using `history` and `historyIndex` properties.
+- **Persistence**: Implements routines to dump and parse the current `graph` into `localStorage`.
 
-### Immutability & Mutations
-- Uses `immer` middleware. This allows writing state updates as if they were mutable (e.g., `draft.graph.components[id] = ...`) while preserving React's required immutability.
-- `enableMapSet()` is initialized to support Javascript `Set` objects in the Immer draft state.
-
-### Actions
-- **Graph Modification**: Provides actions like `addComponent`, `removeSelected`, `setWireColor`, `resetGraph`, and `loadGraph`.
-- **History Management**: Automatically pushes the current graph onto the history stack upon changes, exposing `undo()` and `redo()` actions.
-- **Persistence**: Implements logic to save the `CircuitGraph` to `localStorage` (or sync via other mechanisms) to persist state across reloads.
+### `simStore.ts` (Simulation Store)
+- An isolated Zustand store built explicitly to bypass Immer overhead, crucial for performance when simulating at high tick rates.
+- **State Segments**:
+  - `clockHz`: Target frequency for the internal simulation clock.
+  - `tickMode`: Execution state (`play`, `pause`, `step`).
+  - `netValues`: A dense mapping of `NetId` to active logical states (`0`, `1`, `'X'`).
+- **Timing Diagram Metrics**: Collects sequential logic states using `timingTraces`, capturing values across a maximum `maxTimeSteps` horizon to feed the `TimingDiagram.tsx` view.
+- Evaluated completely independently of `useStore`. The main application loops poll `simStore` to update node values visually in the renderer without structurally triggering React re-renders.

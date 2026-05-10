@@ -7,9 +7,9 @@ The `Wire` module (`src/wire/routing.ts`) contains specialized algorithms for ro
 
 ### Wire Routing Algorithms
 - **Orthogonal Routing**: Calculates the intermediate coordinates required to connect point A to point B using only horizontal and vertical segments.
-- **Pathfinding (A*)**: May include grid-based pathfinding to route wires around existing components to avoid visual overlaps.
+- **Anchoring**: Intermediate routing points are anchored to the grid, giving users rigid, LTspice-style control over wire paths before committing the segment.
 
 ### Wire Splitting and Joining
 - **Intersection Detection**: Analyzes wire segments to see if a newly placed wire crosses or terminates on an existing wire.
-- **Junction Creation**: Automatically inserts `Junction` points (visual dots) and splits single wire segments into multiple segments when a T-junction or cross-connection is formed.
-- **Net Propagation**: Ensures that when wires touch or connect to pins, they merge into the same electrical `Net`, sharing the same logical state (0, 1, or X). Maintains the `NetId` references across all connected `Wire` and `Pin` entities.
+- **Junction Instantiation**: `splitWire` detects intersections and automatically instantiates true `JUNCTION` components (rather than purely visual markers). It splices single wire segments into two halves terminating at the new junction component ID, updating net topology accordingly.
+- **Net Propagation**: Ensures that when wires touch or connect to pins, they merge into the same electrical `Net`, sharing the same logical state (0, 1, or X). Maintains the `NetId` references across all connected `Wire`, `Pin`, and `Junction` entities.

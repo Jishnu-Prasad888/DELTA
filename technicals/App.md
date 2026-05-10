@@ -1,22 +1,25 @@
 # App Component
 
 ## Overview
-The `App` component (`src/components/App.tsx`) serves as the primary layout wrapper and entry point for the DELTA (Digital Electronics Logic Toolkit and Analyzer) user interface.
+The `App` component (`src/components/App.tsx`) serves as the primary layout wrapper and entry point for the DELTA (Digital Electronics Logic Toolkit and Analyzer) user interface. It has been extensively updated to support responsive design and high-frequency simulation UI panels.
 
 ## Technical Details
 
 ### Architecture & Layout
 - **Container Structure**: Utilizes a full-screen CSS layout (`h-screen w-screen overflow-hidden`) to establish a desktop-like application experience within the browser.
 - **Flexbox Layout**: 
-  - Uses a column flex layout (`flex-col`) at the root level to stack the `Toolbar` at the top and the main content area below.
-  - The main content area is a row-based flex container (`flex flex-1`) that places the `Sidebar` to the left and the `Canvas` taking up the remaining space.
-- **Styling**: Relies on Tailwind CSS for layout, applying global styling tokens such as `bg-surface`, `text-slate-200`, and `font-ui`.
+  - Employs a root column layout stacked with `Toolbar`, the core application area, and `SimToolbar`.
+  - The main content area is a responsive row container. On desktop, it splits into `Sidebar` and `Canvas`. On mobile, `Sidebar` operates as a hidden fixed drawer activated by a state toggle.
+  - Features an overlapping absolute-positioned bottom panel for the `TimingDiagram` that can be toggled on and resized via a drag handle.
+- **Theming**: Integrated with the Zustand store's `theme` variable. It appends `.light-mode` to the root container to engage a global CSS filter-based inversion technique.
 
 ### Dependencies
-- Composes the three primary UI blocks of the application:
-  - `Toolbar`: Global application controls, file I/O, and status.
-  - `Sidebar`: Tool selection and component palette.
-  - `Canvas`: The interactive circuit drawing area.
+- Composes the primary UI blocks of the application:
+  - `Toolbar`: Global application controls, theme toggle, undo/redo, file I/O.
+  - `SimToolbar`: Playback controls for the live logic simulation.
+  - `Sidebar`: Tool selection, grouped component palettes, and search interface.
+  - `Canvas`: The interactive PIXI.js powered circuit drawing area.
+  - `TimingDiagram`: Live scrolling signal traces representing high/low states.
 
 ### State Management
-- `App` itself is a stateless layout component. It does not directly connect to the Zustand store, deferring state management and interaction logic to its child components.
+- Connects to `useStore` specifically for theme and sidebar toggles. It efficiently delegates deep state management for circuit components down into their respective specialized views.
