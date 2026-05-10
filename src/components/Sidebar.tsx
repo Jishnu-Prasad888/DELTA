@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import type { GateKind } from '../model/types';
-import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS } from '../model/types';
+import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent } from '../model/types';
 import { useStore } from '../store';
 import { AddComponentModal } from './AddComponentModal';
 
@@ -9,15 +9,18 @@ interface PaletteItem {
   label: string;
   icon: React.ReactNode;
   custom?: boolean;
+  group?: string;
 }
 
+const GROUP_ORDER = ['Gates', 'I/O', 'Clock'];
+
 const BUILTIN_PALETTE: PaletteItem[] = [
-  { kind: 'INPUT',  label: 'Input',  icon: <InputIcon /> },
-  { kind: 'OUTPUT', label: 'Output', icon: <OutputIcon /> },
-  { kind: 'CLOCK',  label: 'Clock',  icon: <ClockIcon /> },
-  { kind: 'AND',    label: 'AND',    icon: <AndIcon /> },
-  { kind: 'OR',     label: 'OR',     icon: <OrIcon /> },
-  { kind: 'NOT',    label: 'NOT',    icon: <NotIcon /> },
+  { kind: 'INPUT',  label: 'Input',  icon: <InputIcon />, group: 'I/O' },
+  { kind: 'OUTPUT', label: 'Output', icon: <OutputIcon />, group: 'I/O' },
+  { kind: 'CLOCK',  label: 'Clock',  icon: <ClockIcon />, group: 'Clock' },
+  { kind: 'AND',    label: 'AND',    icon: <AndIcon />, group: 'Gates' },
+  { kind: 'OR',     label: 'OR',     icon: <OrIcon />, group: 'Gates' },
+  { kind: 'NOT',    label: 'NOT',    icon: <NotIcon />, group: 'Gates' },
 ];
 
 interface SidebarProps {
@@ -33,10 +36,10 @@ export function Sidebar({ onClose }: SidebarProps) {
 
   const [showAddModal, setShowAddModal]   = useState(false);
   const [customItems, setCustomItems]     = useState<PaletteItem[]>([]);
-  const [expandCustom, setExpandCustom]   = useState(true);
   const [expandTools, setExpandTools]     = useState(true);
-  const [expandBuiltin, setExpandBuiltin] = useState(true);
   const [expandShortcuts, setExpandShortcuts] = useState(true);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [searchQuery, setSearchQuery]       = useState('');
 
   const [sidebarWidth, setSidebarWidth] = useState(208);
   const draggingRef = React.useRef(false);
@@ -71,9 +74,7 @@ export function Sidebar({ onClose }: SidebarProps) {
     e.dataTransfer.effectAllowed = 'copy';
   }, []);
 
-  const handleModalClose = useCallback(() => {
-    setShowAddModal(false);
-    // Refresh custom palette from registry
+  const refreshCustomItems = useCallback(() => {
     const defs = getCustomComponentDefs();
     setCustomItems(
       Object.values(defs).map(def => ({
@@ -81,9 +82,72 @@ export function Sidebar({ onClose }: SidebarProps) {
         label: def.kind,
         icon: <CustomIcon label={def.kind} inputs={def.inputs.length} outputs={def.outputs.length} />,
         custom: true,
+        group: def.group || 'Custom',
       }))
     );
-    setExpandCustom(true);
+  }, []);
+
+  React.useEffect(() => {
+    refreshCustomItems();
+  }, [refreshCustomItems]);
+
+  const handleModalClose = useCallback(() => {
+    setShowAddModal(false);
+    refreshCustomItems();
+  }, [refreshCustomItems]);
+
+  const handleDeleteComponent = useCallback((kind: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirm(`Delete component "${kind}"? This cannot be undone.`)) {
+      unregisterCustomComponent(kind);
+      refreshCustomItems();
+    }
+  }, [refreshCustomItems]);
+
+  const handleDeleteGroup = useCallback((groupName: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirm(`Delete group "${groupName}" and ALL its custom components?`)) {
+      const defs = getCustomComponentDefs();
+      Object.values(defs).forEach(def => {
+        if ((def.group || 'Custom') === groupName) {
+          unregisterCustomComponent(def.kind);
+        }
+      });
+      refreshCustomItems();
+    }
+  }, [refreshCustomItems]);
+
+  const allItems = React.useMemo(() => [...BUILTIN_PALETTE, ...customItems], [customItems]);
+
+  const filteredItems = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allItems;
+    return allItems.filter(i => i.label.toLowerCase().includes(q) || i.kind.toLowerCase().includes(q));
+  }, [allItems, searchQuery]);
+
+  const groupedItems = React.useMemo(() => {
+    const groups: Record<string, PaletteItem[]> = {};
+    filteredItems.forEach(item => {
+      const g = item.group || 'Misc';
+      if (!groups[g]) groups[g] = [];
+      groups[g].push(item);
+    });
+    return groups;
+  }, [filteredItems]);
+
+  const sortedGroupNames = React.useMemo(() => {
+    return Object.keys(groupedItems).sort((a, b) => {
+      const ia = GROUP_ORDER.indexOf(a);
+      const ib = GROUP_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  }, [groupedItems]);
+
+  const toggleGroup = useCallback((g: string) => {
+    setExpandedGroups(prev => ({ ...prev, [g]: prev[g] === false ? true : false }));
   }, []);
 
   const handleToolClick = useCallback((toolId: 'select' | 'wire' | 'pan') => {
@@ -148,79 +212,76 @@ export function Sidebar({ onClose }: SidebarProps) {
           )}
         </div>
 
-        {/* ── Built-in component palette ────────────────────────────────────── */}
+        {/* ── Search Bar ─────────────────────────────────────────────────── */}
         <div className="p-3 border-b border-[#1e2a3a]">
-          <button
-            onClick={() => setExpandBuiltin(v => !v)}
-            className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest mb-2 transition-colors"
-          >
-            <span>Built-in</span>
-            <span>{expandBuiltin ? '▾' : '▸'}</span>
-          </button>
-          {expandBuiltin && (
-            <div className="grid grid-cols-2 gap-1.5">
-              {BUILTIN_PALETTE.map(item => (
-                <PaletteCard
-                  key={item.kind}
-                  item={item}
-                  onDragStart={handleDragStart}
-                  onClick={() => {
-                    addComponent(item.kind, { x: 10, y: 10 });
-                    onClose?.();
-                  }}
-                />
-              ))}
-            </div>
-          )}
+          <input
+            type="text"
+            placeholder="Search components..."
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            className="w-full bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-3 py-1.5 text-[11px] font-mono text-slate-200 outline-none transition-colors placeholder:text-slate-600"
+          />
         </div>
 
-        <div className="flex-1 min-h-[1rem]" />
+        {/* ── Groups ────────────────────────────────────────────────────────── */}
+        <div className="flex-1 overflow-y-auto">
+          {sortedGroupNames.map(g => {
+            const isExpanded = expandedGroups[g] !== false;
+            const items = groupedItems[g];
+            const hasCustom = items.some(i => i.custom);
+            const isBuiltinGroup = GROUP_ORDER.includes(g);
 
-        {/* ── Custom components ────────────────────────────────────────────── */}
-        <div className="border-t border-[#1e2a3a]">
-          <div className="p-3">
-            <div className="flex items-center justify-between mb-2">
-              <button
-                onClick={() => setExpandCustom(v => !v)}
-                className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest transition-colors"
-              >
-                <span>Custom ({customItems.length})</span>
-                <span>{expandCustom ? '▾' : '▸'}</span>
-              </button>
-            </div>
+            return (
+              <div key={g} className="p-3 border-b border-[#1e2a3a]">
+                <div className="flex items-center justify-between mb-2">
+                  <button
+                    onClick={() => toggleGroup(g)}
+                    className="flex flex-1 items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest transition-colors"
+                  >
+                    <span>{g} ({items.length})</span>
+                    <span>{isExpanded ? '▾' : '▸'}</span>
+                  </button>
+                  {hasCustom && !isBuiltinGroup && (
+                    <button
+                      onClick={e => handleDeleteGroup(g, e)}
+                      title="Delete this entire group"
+                      className="ml-2 text-slate-600 hover:text-red-400 font-mono text-[10px]"
+                    >
+                      DEL
+                    </button>
+                  )}
+                </div>
 
-            {expandCustom && (
-              <>
-                {customItems.length > 0 && (
-                  <div className="grid grid-cols-2 gap-1.5 mb-2">
-                    {customItems.map(item => (
+                {isExpanded && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {items.map(item => (
                       <PaletteCard
                         key={item.kind}
                         item={item}
                         onDragStart={handleDragStart}
-                        onClick={() => addComponent(item.kind, { x: 10, y: 10 })}
+                        onClick={() => {
+                          addComponent(item.kind, { x: 10, y: 10 });
+                          onClose?.();
+                        }}
+                        onDelete={item.custom ? e => handleDeleteComponent(item.kind, e) : undefined}
                       />
                     ))}
                   </div>
                 )}
+              </div>
+            );
+          })}
+        </div>
 
-                {customItems.length === 0 && (
-                  <p className="text-[10px] font-mono text-slate-700 italic mb-2">
-                    No custom components yet.
-                  </p>
-                )}
-
-                {/* Add component button */}
-                <button
-                  onClick={() => setShowAddModal(true)}
-                  className="w-full py-2 rounded border border-dashed border-[#2a3a4a] hover:border-blue-500/50 hover:bg-blue-950/20 text-[10px] font-mono text-slate-600 hover:text-blue-400 transition-all flex items-center justify-center gap-1.5"
-                >
-                  <span className="text-sm leading-none">+</span>
-                  <span>New Component</span>
-                </button>
-              </>
-            )}
-          </div>
+        {/* Add component button (Anchored at the bottom above shortcuts) */}
+        <div className="p-3 border-t border-[#1e2a3a] bg-[#0d1117] sticky bottom-0 z-10">
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="w-full py-2 rounded border border-dashed border-[#2a3a4a] hover:border-blue-500/50 hover:bg-blue-950/20 text-[10px] font-mono text-slate-600 hover:text-blue-400 transition-all flex items-center justify-center gap-1.5"
+          >
+            <span className="text-sm leading-none">+</span>
+            <span>New Component</span>
+          </button>
         </div>
 
         {/* ── Keyboard shortcuts (hidden on very small heights) ─────────────── */}
@@ -262,24 +323,36 @@ interface PaletteCardProps {
   item: PaletteItem;
   onDragStart: (e: React.DragEvent, kind: GateKind) => void;
   onClick: () => void;
+  onDelete?: (e: React.MouseEvent) => void;
 }
 
-function PaletteCard({ item, onDragStart, onClick }: PaletteCardProps) {
+function PaletteCard({ item, onDragStart, onClick, onDelete }: PaletteCardProps) {
   return (
-    <button
-      draggable
-      onDragStart={e => onDragStart(e, item.kind)}
-      onClick={onClick}
-      title={`${item.label} — drag to canvas or click to place`}
-      className="flex flex-col items-center gap-1 p-2 rounded bg-[#0a0d12] hover:bg-[#1e2a3a] border border-[#1e2a3a] hover:border-blue-500/40 transition-all group cursor-grab active:cursor-grabbing"
-    >
-      <div className="w-8 h-8 flex items-center justify-center text-blue-400 group-hover:scale-110 transition-transform">
-        {item.icon}
-      </div>
-      <span className="text-[9px] font-mono text-slate-500 group-hover:text-slate-200 truncate w-full text-center">
-        {item.label}
-      </span>
-    </button>
+    <div className="relative group/card">
+      <button
+        draggable
+        onDragStart={e => onDragStart(e, item.kind)}
+        onClick={onClick}
+        title={`${item.label} — drag to canvas or click to place`}
+        className="w-full flex flex-col items-center gap-1 p-2 rounded bg-[#0a0d12] hover:bg-[#1e2a3a] border border-[#1e2a3a] hover:border-blue-500/40 transition-all group cursor-grab active:cursor-grabbing"
+      >
+        <div className="w-8 h-8 flex items-center justify-center text-blue-400 group-hover:scale-110 transition-transform">
+          {item.icon}
+        </div>
+        <span className="text-[9px] font-mono text-slate-500 group-hover:text-slate-200 truncate w-full text-center">
+          {item.label}
+        </span>
+      </button>
+      {onDelete && (
+        <button
+          onClick={onDelete}
+          title="Delete component"
+          className="absolute -top-1 -right-1 w-4 h-4 bg-red-900/80 hover:bg-red-600 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover/card:opacity-100 transition-opacity"
+        >
+          ×
+        </button>
+      )}
+    </div>
   );
 }
 
