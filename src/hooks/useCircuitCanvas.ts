@@ -73,11 +73,15 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       if (state.netValues !== prev.netValues) {
         renderer.setNetValues(state.netValues);
       }
+      if (state.inputOverrides !== prev.inputOverrides) {
+        renderer.setInputOverrides(state.inputOverrides);
+      }
     });
 
     // Initial render
     renderer.update(useStore.getState().graph);
     renderer.setNetValues(useSimStore.getState().netValues);
+    renderer.setInputOverrides(useSimStore.getState().inputOverrides);
     const vp = useStore.getState().interaction.viewport;
     renderer.setViewport(vp.x, vp.y, vp.scale);
 

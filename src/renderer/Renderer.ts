@@ -64,6 +64,7 @@ export class CircuitRenderer {
   private wireColorNum:  number = 0x22c55e;
   private wireColorHover: number = 0x86efac;
   private netValues: Record<string, import('../simulation/simulation').SigVal> = {};
+  private inputOverrides: Record<string, 0 | 1> = {};
 
   constructor(canvas: HTMLCanvasElement) {
     const parent = canvas.parentElement!;
@@ -197,7 +198,15 @@ export class CircuitRenderer {
     this.netValues = vals;
     for (const id in this.graph?.components ?? {}) {
       const c = this.graph.components[id as ComponentId];
-      if (c.kind === 'OUTPUT') this.dirtyComponents.add(id as ComponentId);
+      if (c.kind === 'OUTPUT' || c.kind === 'INPUT') this.dirtyComponents.add(id as ComponentId);
+    }
+  }
+
+  setInputOverrides(overrides: Record<string, 0 | 1>): void {
+    this.inputOverrides = overrides;
+    for (const id in this.graph?.components ?? {}) {
+      const c = this.graph.components[id as ComponentId];
+      if (c.kind === 'INPUT') this.dirtyComponents.add(id as ComponentId);
     }
   }
 
@@ -299,19 +308,24 @@ export class CircuitRenderer {
     let fillColor = C.component;
     let fillAlpha = 0.97;
 
-    if (comp.kind === 'OUTPUT') {
+    if (comp.kind === 'OUTPUT' || comp.kind === 'INPUT') {
       const pinId = comp.pinIds[0];
       const pin = this.graph.pins[pinId];
-      const val = pin?.netId ? (this.netValues[pin.netId] ?? 'X') : 'X';
+      let val: number | 'X' = 'X';
+      if (comp.kind === 'INPUT') {
+        val = pin?.netId ? (this.inputOverrides[pin.netId] ?? 0) : 0;
+      } else {
+        val = pin?.netId ? (this.netValues[pin.netId] ?? 'X') : 'X';
+      }
       
-      const outColor = comp.color ? hexToNum(comp.color) : 0x22c55e;
+      const compColor = comp.color ? hexToNum(comp.color) : (comp.kind === 'OUTPUT' ? 0x22c55e : 0x3b82f6);
       
       if (val === 1) {
-        fillColor = outColor;
+        fillColor = compColor;
         fillAlpha = 1.0;
-        g.lineStyle(selected ? 3 : 2, outColor, 1);
+        g.lineStyle(selected ? 3 : 2, compColor, 1);
       } else if (val === 0 || val === 2 || val === 'X') { // 0 and 2 (unknown) both render as LOW
-        fillColor = darken(outColor, 0.7);
+        fillColor = darken(compColor, 0.7);
         fillAlpha = 0.8;
       }
     }
