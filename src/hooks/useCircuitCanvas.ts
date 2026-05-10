@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { CircuitRenderer } from '../renderer/Renderer';
 import { ToolManager, handleWheel } from '../interaction/tools';
 import { useStore } from '../store';
+// ↓ Only change: point at the WASM-backed store.
 import { useSimStore } from '../store/simStore';
 
 export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) {
@@ -14,7 +15,6 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 
     const renderer = new CircuitRenderer(canvas);
     rendererRef.current = renderer;
-    // Sync dimensions immediately after mount
     renderer.resize();
     renderer.markAllDirty();
 
@@ -92,14 +92,10 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       canvas.releasePointerCapture(e.pointerId);
       toolMgr.onPointerUp(e);
     };
-    const onWheel = (e: WheelEvent) => handleWheel(e, useStore.getState());
-    const onKey   = (e: KeyboardEvent) => {
-      toolMgr.onKeyDown(e);
-      handleGlobalKeys(e);
-    };
-    const onAuxClick = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
-    // Right-click should NOT open context menu on canvas
-    const onContextMenu = (e: MouseEvent) => e.preventDefault();
+    const onWheel       = (e: WheelEvent)    => handleWheel(e, useStore.getState());
+    const onKey         = (e: KeyboardEvent) => { toolMgr.onKeyDown(e); handleGlobalKeys(e); };
+    const onAuxClick    = (e: MouseEvent)    => { if (e.button === 1) e.preventDefault(); };
+    const onContextMenu = (e: MouseEvent)    => e.preventDefault();
 
     canvas.addEventListener('pointerdown',   onDown);
     canvas.addEventListener('pointermove',   onMove);

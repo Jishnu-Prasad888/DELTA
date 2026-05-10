@@ -1,58 +1,58 @@
-// ─── WASM Bridge Interfaces ──────────────────────────────────────────────────
-// These define the contract between the JS frontend and WASM simulation engine.
-// The WASM module is expected to be compiled separately and loaded as a Worker.
+// ─── bridge/wasm.ts ───────────────────────────────────────────────────────────
+//
+// Drop-in replacement for the original src/bridge/wasm.ts.
+//
+// Key changes vs. the original:
+//   • graphToFlat now includes truth_table for custom components.
+//   • GATE_KIND_MAP extended with NAND/NOR/XOR/XNOR/BUFFER (Rust GateKind).
+//   • WasmBridge.on() now accepts typed handlers instead of a generic callback.
+//   • Added clockTick(), setInput(), getTraces() convenience wrappers.
+//   • Added SignalTrace, SimPatch, and all WorkerOutMessage variants.
+// ─────────────────────────────────────────────────────────────────────────────
 
-import type { ComponentId, PinId, NetId } from '../model/types';
+import type { CircuitGraph, NetId, ComponentId } from '../model/types';
+import { COMPONENT_DEFS, getComponentDef } from '../model/types';
 
-// ─── Flat data types (WASM-compatible, index-based) ─────────────────────────
-/**
- * Flat representation of the circuit for WASM.
- * Uses integer indices instead of branded string IDs.
- */
+// ── Signal value: 0=LOW 1=HIGH 2=UNKNOWN(X) ──────────────────────────────────
+export type SigVal = 0 | 1 | 2;
+
+// ── Flat wire-protocol types (must match Rust types.rs exactly) ───────────────
+
 export interface FlatComponent {
-  readonly idx:    number;
-  readonly kind:   number;   // enum mapped from GateKind
-  readonly inputs: readonly number[];  // flat net indices
-  readonly output: readonly number[];  // flat net indices
+  readonly idx:         number;
+  readonly kind:        number;
+  readonly inputs:      readonly number[];
+  readonly output:      readonly number[];
+  readonly truth_table?: readonly (readonly number[])[];
 }
 
 export interface FlatNet {
   readonly idx:   number;
-  readonly value: 0 | 1 | 2; // 0=low, 1=high, 2=unknown (X)
+  readonly value: SigVal;
 }
 
 export interface FlatCircuit {
   readonly components: readonly FlatComponent[];
   readonly nets:       readonly FlatNet[];
-  /** id → index mapping for looking up results */
-  readonly compIdMap:  Readonly<Record<ComponentId, number>>;
-  readonly netIdMap:   Readonly<Record<NetId, number>>;
+  // Legacy fields kept for backward compat with any code that reads them:
+  readonly compIdMap:  Readonly<Record<string, number>>;
+  readonly netIdMap:   Readonly<Record<string, number>>;
 }
 
-// ─── Simulation result ───────────────────────────────────────────────────────
 export interface SimSignals {
-  /** net index → value */
-  readonly netValues: Int32Array;
-  readonly tick: number;
+  readonly net_values:  readonly SigVal[];
+  readonly tick:        number;
+  readonly clock_state: SigVal;
 }
 
-// ─── Worker message protocol ─────────────────────────────────────────────────
-export type WorkerInMessage =
-  | { type: 'INIT';         circuit: FlatCircuit }
-  | { type: 'APPLY_PATCH';  patch: SimPatch }
-  | { type: 'STEP';         ticks: number }
-  | { type: 'CLOCK_TICK' }
-  | { type: 'SET_INPUT';    netIdx: number; value: 0 | 1 }
-  | { type: 'RESET' }
-  | { type: 'GET_SIGNALS' };
+export interface SignalTrace {
+  readonly net_idx: number;
+  readonly label:   string;
+  readonly values:  readonly SigVal[];
+}
 
-export type WorkerOutMessage =
-  | { type: 'READY' }
-  | { type: 'SIGNALS'; signals: SimSignals }
-  | { type: 'ERROR';   message: string }
-  | { type: 'PATCHED' };
+// ── Patch protocol ────────────────────────────────────────────────────────────
 
-// ─── Patch protocol (incremental sync) ──────────────────────────────────────
 export type SimPatch =
   | { op: 'ADD_COMPONENT';    component: FlatComponent }
   | { op: 'REMOVE_COMPONENT'; idx: number }
@@ -62,122 +62,141 @@ export type SimPatch =
   | { op: 'DISCONNECT_PIN';   compIdx: number; pinIdx: number }
   | { op: 'SET_NET_VALUE';    netIdx: number; value: 0 | 1 };
 
-// ─── WASM Module interface (as returned by wasm-pack / wasmbindgen) ──────────
-export interface WasmModule {
-  init(circuit: FlatCircuit): void;
-  applyPatch(patch: SimPatch): void;
-  step(ticks: number): SimSignals;
-  getSignals(): SimSignals;
-  reset(): void;
-  clockTick(): void;
-  setInput(netIdx: number, value: 0 | 1): void;
-  free(): void;
-}
+// ── Worker message protocol ───────────────────────────────────────────────────
 
-// ─── Bridge class (JS side) ──────────────────────────────────────────────────
-export class WasmBridge {
-  private worker: Worker | null = null;
-  private callbacks = new Map<string, (msg: WorkerOutMessage) => void>();
+export type WorkerInMessage =
+  | { type: 'INIT';         circuit: FlatCircuit }
+  | { type: 'APPLY_PATCH';  patch: SimPatch }
+  | { type: 'STEP';         ticks: number }
+  | { type: 'CLOCK_TICK' }
+  | { type: 'SET_INPUT';    netIdx: number; value: 0 | 1 }
+  | { type: 'RESET' }
+  | { type: 'GET_SIGNALS' }
+  | { type: 'GET_TRACES';   netLabels: [number, string][] };
 
-  constructor(workerUrl: string) {
-    this.worker = new Worker(workerUrl, { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<WorkerOutMessage>) => {
-      this.dispatch(e.data);
-    };
-    this.worker.onerror = (err) => {
-      console.error('[WasmBridge] Worker error:', err);
-    };
-  }
+export type WorkerOutMessage =
+  | { type: 'READY' }
+  | { type: 'SIGNALS'; signals: SimSignals }
+  | { type: 'TRACES';  traces: SignalTrace[] }
+  | { type: 'PATCHED' }
+  | { type: 'ERROR';   message: string };
 
-  private dispatch(msg: WorkerOutMessage): void {
-    const handler = this.callbacks.get(msg.type);
-    if (handler) handler(msg);
-  }
+// ── WasmBridge ────────────────────────────────────────────────────────────────
 
-  on(type: WorkerOutMessage['type'], cb: (msg: WorkerOutMessage) => void): void {
-    this.callbacks.set(type, cb);
-  }
-
-  send(msg: WorkerInMessage): void {
-    this.worker?.postMessage(msg);
-  }
-
-  init(circuit: FlatCircuit): void {
-    this.send({ type: 'INIT', circuit });
-  }
-
-  applyPatch(patch: SimPatch): void {
-    this.send({ type: 'APPLY_PATCH', patch });
-  }
-
-  step(ticks = 1): void {
-    this.send({ type: 'STEP', ticks });
-  }
-
-  getSignals(cb: (signals: SimSignals) => void): void {
-    this.on('SIGNALS', (msg) => {
-      if (msg.type === 'SIGNALS') cb(msg.signals);
-    });
-    this.send({ type: 'GET_SIGNALS' });
-  }
-
-  reset(): void {
-    this.send({ type: 'RESET' });
-  }
-
-  clockTick(): void {
-    this.send({ type: 'CLOCK_TICK' });
-  }
-
-  destroy(): void {
-    this.worker?.terminate();
-    this.worker = null;
-  }
-}
-
-// ─── Serializer: CircuitGraph → FlatCircuit ─────────────────────────────────
-import type { CircuitGraph } from '../model/types';
-import { COMPONENT_DEFS } from '../model/types';
-
-const GATE_KIND_MAP: Record<string, number> = {
-  AND: 0, OR: 1, NOT: 2, INPUT: 3, OUTPUT: 4, CLOCK: 5,
+type Handler<T extends WorkerOutMessage> = (msg: T) => void;
+type HandlerMap = {
+  [K in WorkerOutMessage['type']]?: Handler<Extract<WorkerOutMessage, { type: K }>>;
 };
 
+export class WasmBridge {
+  private worker:   Worker | null = null;
+  private handlers: HandlerMap    = {};
+
+  constructor(workerUrl: URL | string) {
+    this.worker = new Worker(workerUrl, { type: 'module' });
+    this.worker.onmessage = (e: MessageEvent<WorkerOutMessage>) => {
+      const msg = e.data;
+      const h = this.handlers[msg.type] as Handler<typeof msg> | undefined;
+      h?.(msg);
+    };
+    this.worker.onerror = (err) => console.error('[WasmBridge]', err);
+  }
+
+  on<K extends WorkerOutMessage['type']>(
+    type: K,
+    cb: Handler<Extract<WorkerOutMessage, { type: K }>>,
+  ): this {
+    this.handlers[type] = cb as Handler<WorkerOutMessage>;
+    return this;
+  }
+
+  off(type: WorkerOutMessage['type']): this {
+    delete this.handlers[type];
+    return this;
+  }
+
+  send(msg: WorkerInMessage): void { this.worker?.postMessage(msg); }
+
+  // ── Convenience wrappers ──────────────────────────────────────────────────
+
+  init(circuit: FlatCircuit):              void { this.send({ type: 'INIT',       circuit }); }
+  applyPatch(patch: SimPatch):             void { this.send({ type: 'APPLY_PATCH', patch }); }
+  step(ticks = 1):                         void { this.send({ type: 'STEP',       ticks }); }
+  clockTick():                             void { this.send({ type: 'CLOCK_TICK' }); }
+  setInput(netIdx: number, value: 0 | 1): void { this.send({ type: 'SET_INPUT',  netIdx, value }); }
+  reset():                                 void { this.send({ type: 'RESET' }); }
+  getSignals():                            void { this.send({ type: 'GET_SIGNALS' }); }
+  getTraces(netLabels: [number, string][]): void { this.send({ type: 'GET_TRACES', netLabels }); }
+
+  destroy(): void { this.worker?.terminate(); this.worker = null; }
+}
+
+// ── Gate kind map (string → Rust u8 repr) ─────────────────────────────────────
+//
+// Must stay in sync with Rust types.rs GateKind enum repr values.
+
+export const GATE_KIND_MAP: Record<string, number> = {
+  AND:      0,
+  OR:       1,
+  NOT:      2,
+  INPUT:    3,
+  OUTPUT:   4,
+  CLOCK:    5,
+  NAND:     6,
+  NOR:      7,
+  XOR:      8,
+  XNOR:     9,
+  BUFFER:   10,
+  JUNCTION: 255, // treated as passthrough / ignored by engine
+};
+
+// ── graphToFlat ───────────────────────────────────────────────────────────────
+//
+// Converts the live CircuitGraph (string-keyed) into the flat index-based
+// FlatCircuit that the WASM engine expects.
+//
+// Compared to the original:
+//   • truth_table is now populated for custom components.
+//   • Unknown gate kinds fall back to CUSTOM (255) instead of silently 0.
+
 export function graphToFlat(graph: CircuitGraph): FlatCircuit {
-  const netIds = Object.keys(graph.nets);
-  const compIds = graph.componentOrder;
+  const netIds  = Object.keys(graph.nets)  as NetId[];
+  const compIds = graph.componentOrder     as ComponentId[];
 
-  const netIdMap: Record<string, number> = {};
-  netIds.forEach((id, i) => { netIdMap[id] = i; });
-
+  const netIdMap:  Record<string, number> = {};
   const compIdMap: Record<string, number> = {};
+  netIds.forEach( (id, i) => { netIdMap[id]  = i; });
   compIds.forEach((id, i) => { compIdMap[id] = i; });
 
-  const nets: FlatNet[] = netIds.map((id, i) => ({
-    idx:   i,
-    value: graph.nets[id as NetId].value === 1 ? 1 : graph.nets[id as NetId].value === 0 ? 0 : 2,
-  }));
+  const nets: FlatNet[] = netIds.map((id, i) => {
+    const v = graph.nets[id].value;
+    return { idx: i, value: (v === 1 ? 1 : v === 0 ? 0 : 2) as SigVal };
+  });
 
   const components: FlatComponent[] = compIds.map((cid, i) => {
-    const comp = graph.components[cid];
-    const def  = COMPONENT_DEFS[comp.kind];
+    const comp  = graph.components[cid];
+    const def   = getComponentDef(comp.kind);
+    const nIn   = def?.inputs.length ?? 0;
 
     const inputNets:  number[] = [];
     const outputNets: number[] = [];
 
     comp.pinIds.forEach((pid, j) => {
-      const pin = graph.pins[pid];
-      const netIdx = pin.netId ? (netIdMap[pin.netId] ?? -1) : -1;
-      if (j < def.inputs.length) inputNets.push(netIdx);
-      else outputNets.push(netIdx);
+      const pin    = graph.pins[pid];
+      const netIdx = pin?.netId ? (netIdMap[pin.netId] ?? -1) : -1;
+      if (j < nIn) inputNets.push(netIdx);
+      else         outputNets.push(netIdx);
     });
 
-    return {
-      idx:    i,
-      kind:   GATE_KIND_MAP[comp.kind] ?? 0,
-      inputs: inputNets,
-      output: outputNets,
-    };
+    const kindNum = GATE_KIND_MAP[comp.kind] ?? 255; // 255 = Custom
+
+    // Attach truth table for custom (user-defined) components.
+    if (def?.custom && def.truthTable) {
+      const tt = def.truthTable.map(row => row.outputs as number[]);
+      return { idx: i, kind: kindNum, inputs: inputNets, output: outputNets, truth_table: tt };
+    }
+
+    return { idx: i, kind: kindNum, inputs: inputNets, output: outputNets };
   });
 
   return {
