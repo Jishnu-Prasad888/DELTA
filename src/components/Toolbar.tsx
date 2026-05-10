@@ -18,13 +18,14 @@ interface Props {
 }
 
 export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar }: Props) {
-  const { resetGraph, loadGraph, removeSelected, undo, redo, setWireColor } = useStore(s => ({
+  const { resetGraph, loadGraph, removeSelected, undo, redo, setWireColor, setTheme } = useStore(s => ({
     resetGraph:     s.resetGraph,
     loadGraph:      s.loadGraph,
     removeSelected: s.removeSelected,
     undo:           s.undo,
     redo:           s.redo,
     setWireColor:   s.setWireColor,
+    setTheme:       s.setTheme,
   }));
 
   const graph        = useStore(s => s.graph);
@@ -33,6 +34,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
   const selComps     = useStore(s => s.selection.selectedComponentIds);
   const selWires     = useStore(s => s.selection.selectedWireIds);
   const wireColor    = useStore(s => s.wireColor);
+  const theme        = useStore(s => s.theme);
   const tool         = useStore(s => s.interaction.tool);
   const hasSelection = selComps.size > 0 || selWires.size > 0;
 
@@ -205,6 +207,17 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
           </span>
         </div>
       )}
+
+      {/* ── Theme toggle ───────────────────────────────────────────────────── */}
+      <div className="hidden sm:flex items-center flex-shrink-0 ml-1 mr-1">
+        <button
+          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          className="p-1 rounded text-[12px] text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors"
+        >
+          {theme === 'dark' ? '☀️' : '🌙'}
+        </button>
+      </div>
 
       {/* ── Sim controls ───────────────────────────────────────────────────── */}
       <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} />

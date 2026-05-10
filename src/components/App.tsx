@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { Canvas } from './Canvas';
 import { TimingDiagram, type PanelMode } from './TimingDiagram';
 import { useSimulation } from '../hooks/useSimulation';
+import { useStore } from '../store';
 
 const MIN_PANEL_H = 120;
 const MAX_PANEL_H = 600;
@@ -49,8 +50,10 @@ export function App() {
     };
   }, []);
 
+  const theme = useStore(s => s.theme);
+
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#0d0f14] text-slate-200 font-mono">
+    <div className={`flex flex-col h-screen w-screen overflow-hidden bg-[#0d0f14] text-slate-200 font-mono ${theme === 'light' ? 'light-mode' : ''}`}>
       {/* Pass panelMode state down into Toolbar via the dedicated export */}
       <Toolbar
         panelMode={panelMode}

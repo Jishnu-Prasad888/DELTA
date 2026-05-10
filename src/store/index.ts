@@ -101,6 +101,8 @@ interface CircuitStore {
   undo:                () => void;
   redo:                () => void;
   setWireColor:        (color: string) => void;
+  theme:               'dark' | 'light';
+  setTheme:            (theme: 'dark' | 'light') => void;
 }
 
 const emptyWireDraw = (): WireDrawState => ({
@@ -149,6 +151,9 @@ export const useStore = create<CircuitStore>()(
       future:  [],
       canUndo: false,
       canRedo: false,
+      theme:   'dark',
+
+      setTheme: (theme) => set(s => { s.theme = theme; }),
 
       // ── Components ──────────────────────────────────────────────────────────
       addComponent: (kind, position) => {
@@ -612,6 +617,7 @@ export const useStore = create<CircuitStore>()(
         canUndo:   state.canUndo,
         canRedo:   state.canRedo,
         wireColor: state.wireColor,
+        theme:     state.theme,
       }),
     },
   ),
