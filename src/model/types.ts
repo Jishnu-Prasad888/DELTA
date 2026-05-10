@@ -28,7 +28,7 @@ export interface Rect {
 }
 
 // ─── Component Types ──────────────────────────────────────────────────────────
-export type BuiltinGateKind = 'AND' | 'OR' | 'NOT' | 'INPUT' | 'OUTPUT' | 'CLOCK';
+export type BuiltinGateKind = 'AND' | 'OR' | 'NOT' | 'INPUT' | 'OUTPUT' | 'CLOCK' | 'JUNCTION';
 export type GateKind = BuiltinGateKind | string; // string allows custom component kinds
 
 export interface ComponentDef {
@@ -40,6 +40,7 @@ export interface ComponentDef {
   readonly custom?: boolean;
   readonly truthTable?: TruthTableRow[];
   readonly description?: string;
+  readonly group?: string;
 }
 
 export interface PinDef {
@@ -61,6 +62,7 @@ export interface Component {
   readonly position: Vec2;
   readonly rotation: 0 | 90 | 180 | 270;
   readonly label?: string;
+  readonly color?: string;
   readonly pinIds: readonly PinId[];
 }
 
@@ -122,31 +124,43 @@ export const BUILTIN_COMPONENT_DEFS: Record<BuiltinGateKind, ComponentDef> = {
     kind: 'AND', width: 4, height: 3,
     inputs:  [{ name: 'A', offsetX: 0, offsetY: 0.5 }, { name: 'B', offsetX: 0, offsetY: 2.5 }],
     outputs: [{ name: 'Y', offsetX: 4, offsetY: 1.5 }],
+    group: 'Gates',
   },
   OR: {
     kind: 'OR', width: 4, height: 3,
     inputs:  [{ name: 'A', offsetX: 0, offsetY: 0.5 }, { name: 'B', offsetX: 0, offsetY: 2.5 }],
     outputs: [{ name: 'Y', offsetX: 4, offsetY: 1.5 }],
+    group: 'Gates',
   },
   NOT: {
     kind: 'NOT', width: 3, height: 2,
     inputs:  [{ name: 'A', offsetX: 0, offsetY: 1 }],
     outputs: [{ name: 'Y', offsetX: 3, offsetY: 1 }],
+    group: 'Gates',
   },
   INPUT: {
     kind: 'INPUT', width: 2, height: 2,
     inputs:  [],
     outputs: [{ name: 'Q', offsetX: 2, offsetY: 1 }],
+    group: 'I/O',
   },
   OUTPUT: {
     kind: 'OUTPUT', width: 2, height: 2,
     inputs:  [{ name: 'D', offsetX: 0, offsetY: 1 }],
     outputs: [],
+    group: 'I/O',
   },
   CLOCK: {
     kind: 'CLOCK', width: 2, height: 2,
     inputs:  [],
     outputs: [{ name: 'Q', offsetX: 2, offsetY: 1 }],
+    group: 'Clock',
+  },
+  JUNCTION: {
+    kind: 'JUNCTION', width: 0.5, height: 0.5,
+    inputs:  [],
+    outputs: [{ name: '', offsetX: 0, offsetY: 0 }],
+    group: 'Misc',
   },
 };
 
@@ -155,6 +169,10 @@ const _customDefs: Record<string, ComponentDef> = {};
 
 export function registerCustomComponent(def: ComponentDef): void {
   _customDefs[def.kind] = def;
+}
+
+export function unregisterCustomComponent(kind: string): void {
+  delete _customDefs[kind];
 }
 
 export function getCustomComponentDefs(): Record<string, ComponentDef> {
@@ -197,6 +215,7 @@ export function buildCustomComponentDef(
   outputNames: string[],
   truthTable: TruthTableRow[],
   description?: string,
+  group?: string,
 ): ComponentDef {
   const numIn  = inputNames.length;
   const numOut = outputNames.length;
@@ -218,5 +237,5 @@ export function buildCustomComponentDef(
     offsetY: (i + 1) * outputSpacing,
   }));
 
-  return { kind, width, height, inputs, outputs, custom: true, truthTable, description };
+  return { kind, width, height, inputs, outputs, custom: true, truthTable, description, group };
 }

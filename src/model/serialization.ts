@@ -13,6 +13,7 @@ const ComponentSchema = z.object({
   position: Vec2Schema,
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   label:    z.string().optional(),
+  color:    z.string().optional(),
   pinIds:   z.array(z.string()),
 });
 
@@ -34,10 +35,13 @@ const NetSchema = z.object({
 });
 
 const WireSchema = z.object({
-  id:    z.string(),
-  netId: z.string(),
-  from:  Vec2Schema,
-  to:    Vec2Schema,
+  id:      z.string(),
+  netId:   z.string(),
+  from:    Vec2Schema,
+  to:      Vec2Schema,
+  fromPin: z.string().nullable().optional(),
+  toPin:   z.string().nullable().optional(),
+  color:   z.string().optional(),
 });
 
 const JunctionSchema = z.object({
@@ -114,7 +118,13 @@ export function deserializeGraph(json: string): CircuitGraph {
   const wires = Object.fromEntries(
     Object.entries(file.wires).map(([k, v]) => [
       mkWireId(k),
-      { ...v, id: mkWireId(v.id), netId: mkNetId(v.netId) },
+      {
+        ...v,
+        id: mkWireId(v.id),
+        netId: mkNetId(v.netId),
+        fromPin: v.fromPin ? mkPinId(v.fromPin) : null,
+        toPin: v.toPin ? mkPinId(v.toPin) : null,
+      },
     ])
   );
 

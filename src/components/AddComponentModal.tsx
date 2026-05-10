@@ -32,6 +32,7 @@ export function AddComponentModal({ onClose }: Props) {
   const [inputNames,  setInputNames]  = useState<string[]>(['A', 'B']);
   const [outputNames, setOutputNames] = useState<string[]>(['Y']);
   const [truthTable,  setTruthTable]  = useState<TruthTableRow[]>([]);
+  const [group,       setGroup]       = useState('Custom');
   const [error,       setError]       = useState('');
 
   // Sync input/output name arrays when counts change
@@ -83,7 +84,7 @@ export function AddComponentModal({ onClose }: Props) {
   const handleCreate = () => {
     const kind = name.trim().toUpperCase();
     const def  = buildCustomComponentDef(
-      kind, inputNames, outputNames, truthTable, description,
+      kind, inputNames, outputNames, truthTable, description, group.trim() || 'Custom',
     );
     registerCustomComponent(def);
     // Immediately drop one on the canvas at a nice default position
@@ -134,6 +135,7 @@ export function AddComponentModal({ onClose }: Props) {
             <DefineStep
               name={name} setName={setName}
               description={description} setDescription={setDescription}
+              group={group} setGroup={setGroup}
               numInputs={numInputs}  setNumInputs={handleNumInputsChange}
               numOutputs={numOutputs} setNumOutputs={handleNumOutputsChange}
               inputNames={inputNames}  setInputNames={setInputNames}
@@ -210,6 +212,7 @@ export function AddComponentModal({ onClose }: Props) {
 interface DefineProps {
   name: string; setName: (v: string) => void;
   description: string; setDescription: (v: string) => void;
+  group: string; setGroup: (v: string) => void;
   numInputs: number;  setNumInputs:  (n: number) => void;
   numOutputs: number; setNumOutputs: (n: number) => void;
   inputNames: string[];  setInputNames:  (v: string[]) => void;
@@ -218,7 +221,7 @@ interface DefineProps {
 }
 
 function DefineStep({
-  name, setName, description, setDescription,
+  name, setName, description, setDescription, group, setGroup,
   numInputs, setNumInputs, numOutputs, setNumOutputs,
   inputNames, setInputNames, outputNames, setOutputNames,
   error,
@@ -246,6 +249,22 @@ function DefineStep({
             className="w-full bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-3 py-2 text-sm font-mono text-slate-100 outline-none transition-colors placeholder:text-slate-600"
           />
         </div>
+      </div>
+      <div>
+        <label className="block text-xs font-mono text-slate-400 mb-1.5">Group</label>
+        <input
+          value={group}
+          onChange={e => setGroup(e.target.value)}
+          placeholder="e.g. Custom, ALU, Memory"
+          list="group-options"
+          className="w-full bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-3 py-2 text-sm font-mono text-slate-100 outline-none transition-colors placeholder:text-slate-600"
+        />
+        <datalist id="group-options">
+          <option value="Gates" />
+          <option value="I/O" />
+          <option value="Clock" />
+          <option value="Custom" />
+        </datalist>
       </div>
 
       {/* Pin counts */}

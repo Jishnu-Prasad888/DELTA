@@ -31,9 +31,24 @@ export function addComponent(
     netId: null,
   }));
 
+  let prefix = kind as string;
+  if (kind === 'INPUT') prefix = 'IN';
+  else if (kind === 'OUTPUT') prefix = 'OP';
+
+  let max = 0;
+  for (const id in graph.components) {
+    const c = graph.components[id as ComponentId];
+    if (c.kind === kind && c.label?.startsWith(`${prefix} `)) {
+      const num = parseInt(c.label.slice(prefix.length + 1), 10);
+      if (!isNaN(num) && num > max) max = num;
+    }
+  }
+  const label = `${prefix} ${max + 1}`;
+
   const component: Component = {
     id: componentId, kind, position, rotation: 0,
     pinIds: newPins.map(p => p.id),
+    ...(label ? { label } : {}),
   };
 
   const newPinMap: Record<string, Pin> = {};
@@ -216,34 +231,42 @@ export function connectPinsWithWire(
 }
 
 // ─── splitWire ────────────────────────────────────────────────────────────────
-export function splitWire(graph: CircuitGraph, wireId: WireId, splitPoint: Vec2): CircuitGraph {
+export function splitWire(graph: CircuitGraph, wireId: WireId, splitPoint: Vec2): { graph: CircuitGraph; junctionPinId: PinId } {
   const wire = graph.wires[wireId];
-  if (!wire) return graph;
+  if (!wire) return { graph, junctionPinId: '' as PinId };
   const net = graph.nets[wire.netId];
-  if (!net) return graph;
+  if (!net) return { graph, junctionPinId: '' as PinId };
 
-  const jId  = genJunctionId();
   const wId1 = genWireId();
   const wId2 = genWireId();
 
-  const junction: Junction = { id: jId, netId: wire.netId, position: splitPoint };
-  // Split breaks pin anchors – first half keeps fromPin, second keeps toPin
-  const wire1: Wire = { id: wId1, netId: wire.netId, from: wire.from, to: splitPoint, fromPin: wire.fromPin, toPin: null, color: wire.color };
-  const wire2: Wire = { id: wId2, netId: wire.netId, from: splitPoint, to: wire.to,   fromPin: null, toPin: wire.toPin, color: wire.color };
+  // Create JUNCTION component
+  const addRes = addComponent(graph, 'JUNCTION', splitPoint);
+  let g = addRes.graph;
+  const jCompId = addRes.componentId;
+  const jComp = g.components[jCompId];
+  const jPinId = jComp.pinIds[0];
+
+  // Add the pin to the net
+  g = addPinToNet(g, jPinId, wire.netId);
+
+  const wire1: Wire = { id: wId1, netId: wire.netId, from: wire.from, to: splitPoint, fromPin: wire.fromPin, toPin: jPinId, color: wire.color };
+  const wire2: Wire = { id: wId2, netId: wire.netId, from: splitPoint, to: wire.to,   fromPin: jPinId, toPin: wire.toPin, color: wire.color };
 
   const updatedNet: Net = {
-    ...net,
-    wireIds: [...net.wireIds.filter(id => id !== wireId), wId1, wId2],
-    junctionIds: [...net.junctionIds, jId],
+    ...g.nets[wire.netId],
+    wireIds: [...g.nets[wire.netId].wireIds.filter(id => id !== wireId), wId1, wId2],
   };
 
-  const wires = omitKey({ ...graph.wires, [wId1]: wire1, [wId2]: wire2 } as Record<string, Wire>, wireId);
+  const wires = omitKey({ ...g.wires, [wId1]: wire1, [wId2]: wire2 } as Record<string, Wire>, wireId);
 
   return {
-    ...graph,
-    wires: wires as CircuitGraph['wires'],
-    nets: { ...graph.nets, [wire.netId]: updatedNet } as CircuitGraph['nets'],
-    junctions: { ...graph.junctions, [jId]: junction } as CircuitGraph['junctions'],
+    graph: {
+      ...g,
+      wires: wires as CircuitGraph['wires'],
+      nets: { ...g.nets, [wire.netId]: updatedNet } as CircuitGraph['nets'],
+    },
+    junctionPinId: jPinId,
   };
 }
 

@@ -23,3 +23,7 @@
   ::-webkit-scrollbar-track { background: #0d0f14; }
   ::-webkit-scrollbar-thumb { background: #1e2330; border-radius: 2px; }
 }
+
+.light-mode {
+  filter: invert(1) hue-rotate(180deg);
+}

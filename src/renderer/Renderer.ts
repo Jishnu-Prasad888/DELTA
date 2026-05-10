@@ -63,16 +63,21 @@ export class CircuitRenderer {
   private viewport = { x: 0, y: 0, scale: 1 };
   private wireColorNum:  number = 0x22c55e;
   private wireColorHover: number = 0x86efac;
+  private netValues: Record<string, import('../simulation/simulation').SigVal> = {};
 
   constructor(canvas: HTMLCanvasElement) {
+    const parent = canvas.parentElement!;
     this.app = new PIXI.Application({
       view: canvas,
-      resizeTo: canvas.parentElement!,
+      width: parent.clientWidth,
+      height: parent.clientHeight,
       backgroundColor: C.bg,
       antialias: true,
-      autoDensity: true,
-      resolution: window.devicePixelRatio || 1,
+      resolution: 1,
     });
+    // Ensure the canvas fills the parent via CSS (not PIXI's resizeTo)
+    canvas.style.width  = '100%';
+    canvas.style.height = '100%';
     this.setupScene();
     this.app.ticker.add(() => this.renderFrame());
   }
@@ -88,6 +93,13 @@ export class CircuitRenderer {
     this.world.addChild(wires);
     this.world.addChild(components);
     this.world.addChild(overlay);
+
+    this.world.sortableChildren = true;
+    grid.zIndex = 0;
+    wires.zIndex = 1;
+    components.zIndex = 2;
+    overlay.zIndex = 3;
+
     this.layers = { grid, wires, components, overlay };
   }
 
@@ -176,7 +188,17 @@ export class CircuitRenderer {
     this.wireColorNum   = hexToNum(hex);
     this.wireColorHover = lighten(this.wireColorNum);
     for (const id in this.graph?.wires ?? {}) this.dirtyWires.add(id as WireId);
+    // Also re-render selected components to reflect new color immediately
+    for (const id of this.selectedComponentIds) this.dirtyComponents.add(id);
     this.dirtyOverlay = true;
+  }
+
+  setNetValues(vals: Record<string, import('../simulation/simulation').SigVal>): void {
+    this.netValues = vals;
+    for (const id in this.graph?.components ?? {}) {
+      const c = this.graph.components[id as ComponentId];
+      if (c.kind === 'OUTPUT') this.dirtyComponents.add(id as ComponentId);
+    }
   }
 
   screenToWorld(sx: number, sy: number): Vec2 {
@@ -273,7 +295,28 @@ export class CircuitRenderer {
     const g = new PIXI.Graphics();
     const border = selected ? C.componentSelected : hovered ? C.componentHover : C.componentBorder;
     g.lineStyle(selected ? 2.5 : 1.5, border, 1);
-    g.beginFill(C.component, 0.97);
+    
+    let fillColor = C.component;
+    let fillAlpha = 0.97;
+
+    if (comp.kind === 'OUTPUT') {
+      const pinId = comp.pinIds[0];
+      const pin = this.graph.pins[pinId];
+      const val = pin?.netId ? (this.netValues[pin.netId] ?? 'X') : 'X';
+      
+      const outColor = comp.color ? hexToNum(comp.color) : 0x22c55e;
+      
+      if (val === 1) {
+        fillColor = outColor;
+        fillAlpha = 1.0;
+        g.lineStyle(selected ? 3 : 2, outColor, 1);
+      } else if (val === 0) {
+        fillColor = darken(outColor, 0.7);
+        fillAlpha = 0.8;
+      }
+    }
+
+    g.beginFill(fillColor, fillAlpha);
 
     switch (comp.kind) {
       case 'AND':    this.drawAndGate(g, pw, ph);    break;
@@ -282,23 +325,26 @@ export class CircuitRenderer {
       case 'INPUT':  this.drawInputGate(g, pw, ph);  break;
       case 'OUTPUT': this.drawOutputGate(g, pw, ph); break;
       case 'CLOCK':  this.drawClockGate(g, pw, ph);  break;
+      case 'JUNCTION': this.drawJunctionGate(g, pw, ph); break;
       default:       this.drawCustomGate(g, pw, ph, def.inputs.length, def.outputs.length); break;
     }
     g.endFill();
     container.addChild(g);
 
-    // Label
-    const labelText = comp.label ?? comp.kind;
-    const fontSize  = Math.min(10, Math.max(7, pw / (labelText.length * 0.75)));
-    const label = new PIXI.Text(labelText, {
-      fontFamily: 'JetBrains Mono, monospace',
-      fontSize,
-      fill: C.text,
-      align: 'center',
-    });
-    label.x = pw / 2 - label.width / 2;
-    label.y = ph / 2 - label.height / 2;
-    container.addChild(label);
+    if (comp.kind !== 'JUNCTION') {
+      // Label
+      const labelText = comp.label ?? comp.kind;
+      const fontSize  = Math.min(10, Math.max(7, pw / (labelText.length * 0.75)));
+      const label = new PIXI.Text(labelText, {
+        fontFamily: 'JetBrains Mono, monospace',
+        fontSize,
+        fill: C.text,
+        align: 'center',
+      });
+      label.x = pw / 2 - label.width / 2;
+      label.y = ph / 2 - label.height / 2;
+      container.addChild(label);
+    }
 
     // Pin dots + pin name labels
     const allPins = [...def.inputs, ...def.outputs];
@@ -374,6 +420,11 @@ export class CircuitRenderer {
     g.lineTo(s * 2, cy - 4); g.lineTo(s * 2, cy + 4);
     g.lineTo(s * 3, cy + 4); g.lineTo(s * 3, cy - 4);
     g.lineTo(s * 4, cy - 4);
+  }
+  private drawJunctionGate(g: PIXI.Graphics, w: number, h: number) {
+    g.lineStyle(0);
+    g.beginFill(C.junction, 1);
+    g.drawCircle(0, 0, 5);
   }
   private drawCustomGate(g: PIXI.Graphics, w: number, h: number, numIn: number, numOut: number) {
     g.drawRoundedRect(0, 0, w, h, 6);
@@ -540,9 +591,14 @@ export class CircuitRenderer {
   markAllDirty(): void { this.dirtyAll = true; }
 
   resize(): void {
-    const view = this.app.view as HTMLCanvasElement;
-    this.app.renderer.resize(view.parentElement!.clientWidth, view.parentElement!.clientHeight);
-    this.dirtyGrid = true;
+    const view   = this.app.view as HTMLCanvasElement;
+    const parent = view.parentElement!;
+    const w = parent.clientWidth;
+    const h = parent.clientHeight;
+    if (w > 0 && h > 0) {
+      this.app.renderer.resize(w, h);
+      this.dirtyGrid = true;
+    }
   }
 
   destroy(): void { this.app.destroy(false, { children: true }); }
@@ -557,5 +613,12 @@ function lighten(num: number): number {
   const r = Math.min(255, ((num >> 16) & 0xff) + 80);
   const g = Math.min(255, ((num >>  8) & 0xff) + 80);
   const b = Math.min(255,  (num        & 0xff)  + 80);
+  return (r << 16) | (g << 8) | b;
+}
+
+function darken(num: number, factor: number): number {
+  const r = Math.floor(((num >> 16) & 0xff) * (1 - factor));
+  const g = Math.floor(((num >>  8) & 0xff) * (1 - factor));
+  const b = Math.floor((num         & 0xff) * (1 - factor));
   return (r << 16) | (g << 8) | b;
 }
