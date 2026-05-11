@@ -260,7 +260,15 @@ export function Sidebar({ onClose }: SidebarProps) {
                         item={item}
                         onDragStart={handleDragStart}
                         onClick={() => {
-                          addComponent(item.kind, { x: 10, y: 10 });
+                          const GRID = 24;
+                          const canvasW = window.innerWidth - sidebarWidth;
+                          const canvasH = window.innerHeight;
+                          const worldX = (canvasW / 2 - interaction.viewport.x) / interaction.viewport.scale;
+                          const worldY = (canvasH / 2 - interaction.viewport.y) / interaction.viewport.scale;
+                          addComponent(item.kind, {
+                            x: Math.round(worldX / GRID),
+                            y: Math.round(worldY / GRID),
+                          });
                           onClose?.();
                         }}
                         onDelete={item.custom ? e => handleDeleteComponent(item.kind, e) : undefined}
