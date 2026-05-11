@@ -1,19 +1,25 @@
 /**
  * Toolbar.tsx
  * Placement: src/components/Toolbar.tsx
+ *
+ * Changes from original:
+ *   • Export now saves a human-readable netlist (.circuit) instead of raw JSON.
+ *   • Import accepts both the old internal format (.json) and the new netlist (.circuit / .json v2).
+ *   • A second "Export JSON" option saves the full internal format for roundtripping.
  */
 
 import React, { useCallback, useState } from 'react';
 import { useStore, WIRE_COLORS } from '../store';
 import { serializeGraph, deserializeGraph } from '../model/serialization';
+import { serializeNetlist, deserializeNetlist, isNetlistFormat } from '../model/netlist';
 import { EXAMPLE_CIRCUIT } from '../model/example';
 import { SimToolbar } from './SimToolbar';
 import type { PanelMode } from './TimingDiagram';
 
 interface Props {
-  panelMode:    PanelMode;
-  setPanelMode: (m: PanelMode) => void;
-  sidebarOpen:  boolean;
+  panelMode:       PanelMode;
+  setPanelMode:    (m: PanelMode) => void;
+  sidebarOpen:     boolean;
   onToggleSidebar: () => void;
 }
 
@@ -40,7 +46,21 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
 
   const [showFileMenu, setShowFileMenu] = useState(false);
 
+  // ── Export: human-readable netlist (.circuit) ─────────────────────────────
+
   const handleExport = useCallback(() => {
+    const text = serializeNetlist(graph, 'circuit');
+    const blob = new Blob([text], { type: 'application/json' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = 'circuit.circuit'; a.click();
+    URL.revokeObjectURL(url);
+    setShowFileMenu(false);
+  }, [graph]);
+
+  // ── Export: full internal JSON (for exact roundtripping) ──────────────────
+
+  const handleExportFull = useCallback(() => {
     const json = serializeGraph(graph, 'circuit');
     const blob = new Blob([json], { type: 'application/json' });
     const url  = URL.createObjectURL(blob);
@@ -50,16 +70,25 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
     setShowFileMenu(false);
   }, [graph]);
 
+  // ── Import: detects format automatically ─────────────────────────────────
+
   const handleImport = useCallback(() => {
     const input = document.createElement('input');
-    input.type = 'file'; input.accept = '.json';
+    input.type = 'file';
+    input.accept = '.json,.circuit';
     input.onchange = (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
-          const g = deserializeGraph(ev.target!.result as string);
+          const text = ev.target!.result as string;
+          let g;
+          if (isNetlistFormat(text)) {
+            g = deserializeNetlist(text);
+          } else {
+            g = deserializeGraph(text);
+          }
           loadGraph(g);
         } catch (err) {
           alert('Invalid circuit file: ' + err);
@@ -120,15 +149,21 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
 
       <div className="w-px h-5 bg-[#1e2a3a] flex-shrink-0" />
 
-      {/* ── File actions (collapsed to a "File ▾" dropdown on xs) ─────────── */}
+      {/* ── File actions (desktop) ────────────────────────────────────────── */}
       <div className="hidden sm:flex gap-0.5 flex-shrink-0">
         <ToolbarBtn onClick={handleLoadExample} label="Example" />
         <ToolbarBtn onClick={handleImport}      label="Import"  />
-        <ToolbarBtn onClick={handleExport}      label="Export"  />
-        <ToolbarBtn onClick={resetGraph}        label="Clear"   danger />
+
+        {/* Export dropdown */}
+        <ExportDropdown
+          onExportNetlist={handleExport}
+          onExportFull={handleExportFull}
+        />
+
+        <ToolbarBtn onClick={resetGraph} label="Clear" danger />
       </div>
 
-      {/* Mobile file menu */}
+      {/* ── Mobile file menu ──────────────────────────────────────────────── */}
       <div className="relative sm:hidden flex-shrink-0">
         <ToolbarBtn
           onClick={() => setShowFileMenu(v => !v)}
@@ -136,13 +171,14 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
         />
         {showFileMenu && (
           <div
-            className="absolute top-full left-0 mt-1 z-50 bg-[#0d1117] border border-[#1e2a3a] rounded-lg shadow-xl py-1 min-w-[110px]"
+            className="absolute top-full left-0 mt-1 z-50 bg-[#0d1117] border border-[#1e2a3a] rounded-lg shadow-xl py-1 min-w-[130px]"
             onMouseLeave={() => setShowFileMenu(false)}
           >
             {[
-              { label: 'Example', fn: handleLoadExample },
-              { label: 'Import',  fn: handleImport },
-              { label: 'Export',  fn: handleExport },
+              { label: 'Example',       fn: handleLoadExample },
+              { label: 'Import',        fn: handleImport },
+              { label: 'Export',        fn: handleExport },
+              { label: 'Export (Full)', fn: handleExportFull },
             ].map(({ label, fn }) => (
               <button
                 key={label}
@@ -222,7 +258,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
       {/* ── Sim controls ───────────────────────────────────────────────────── */}
       <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} />
 
-      {/* ── Stats (hidden on small screens) ───────────────────────────────── */}
+      {/* ── Stats ─────────────────────────────────────────────────────────── */}
       <div className="ml-auto hidden lg:flex gap-3 text-[10px] font-mono text-slate-600 select-none flex-shrink-0">
         <span><span className="text-slate-400">{compCount}</span> comp</span>
         <span><span className="text-slate-400">{wireCount}</span> wires</span>
@@ -231,6 +267,57 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
     </header>
   );
 }
+
+// ─── Export dropdown ──────────────────────────────────────────────────────────
+
+function ExportDropdown({
+  onExportNetlist,
+  onExportFull,
+}: {
+  onExportNetlist: () => void;
+  onExportFull:    () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen(v => !v)}
+        className="px-2 py-1 rounded text-[10px] font-mono transition-colors whitespace-nowrap text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200"
+      >
+        Export ▾
+      </button>
+      {open && (
+        <div
+          className="absolute top-full left-0 mt-1 z-50 bg-[#0d1117] border border-[#1e2a3a] rounded-lg shadow-xl py-1 min-w-[150px]"
+          onMouseLeave={() => setOpen(false)}
+        >
+          <button
+            onClick={() => { onExportNetlist(); setOpen(false); }}
+            className="w-full text-left px-3 py-1.5 text-[11px] font-mono text-slate-400 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors"
+          >
+            Netlist (.circuit)
+          </button>
+          <div className="px-3 pb-1 text-[9px] font-mono text-slate-600 leading-tight">
+            Human-readable — share &amp; hand-edit
+          </div>
+          <div className="border-t border-[#1e2a3a]" />
+          <button
+            onClick={() => { onExportFull(); setOpen(false); }}
+            className="w-full text-left px-3 py-1.5 text-[11px] font-mono text-slate-400 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors"
+          >
+            Full JSON (.json)
+          </button>
+          <div className="px-3 pb-1 text-[9px] font-mono text-slate-600 leading-tight">
+            Preserves exact positions
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Toolbar button ───────────────────────────────────────────────────────────
 
 function ToolbarBtn({
   onClick, label, danger, disabled, title,

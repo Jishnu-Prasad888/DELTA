@@ -317,6 +317,27 @@ export const useStore = create<CircuitStore>()(
           }
         }
 
+        const netPins = g.nets[wd.netId]?.pinIds ?? [];
+        const anchorPin = (wd.startPin ?? netPins[0]) as PinId | undefined;
+        if (anchorPin) {
+          const netWireIds = g.nets[wd.netId]?.wireIds ?? [];
+          for (const wid of netWireIds) {
+            const wire = g.wires[wid as WireId];
+            if (!wire) continue;
+            for (const endpoint of [wire.from, wire.to] as Vec2[]) {
+              for (const pid in g.pins) {
+                const pin = g.pins[pid as PinId];
+                const pos = pinWorldPos(g, pid as PinId);
+                if (!pos) continue;
+                if (pos.x === endpoint.x && pos.y === endpoint.y && pin.netId !== wd.netId) {
+                  g = connectPins(g, pid as PinId, anchorPin);
+                  break;
+                }
+              }
+            }
+          }
+        }
+
         const prevGraph = get().graph;
         set(s => {
           pushHistory(s, prevGraph);

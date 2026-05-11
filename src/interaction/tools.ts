@@ -241,7 +241,7 @@ export class WireTool extends Tool {
     const store = this.getStore();
 
     // Find the closest pin within snap radius and highlight it
-    const pinHit = this.hitTestPin(world.x, world.y, 0.85);
+    const pinHit = this.hitTestPin(world.x, world.y, 1);
     this.nearPin = pinHit ? { pinId: pinHit.pinId, gridPos: pinHit.gridPos } : null;
     store.setHoveredPin(pinHit?.pinId ?? null);
 

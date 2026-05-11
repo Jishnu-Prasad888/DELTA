@@ -1,13 +1,40 @@
+// ─── src/model/example.ts ────────────────────────────────────────────────────
+//
+// EXAMPLE_CIRCUIT: the full internal representation (used by the legacy path).
+// EXAMPLE_NETLIST:  the same circuit in the new human-readable netlist format.
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+import type { SimpleCircuit } from './netlist';
+
 /**
  * Example circuit:
  *   INPUT_A ──┬── AND ─── NOT ─── OUTPUT
  *   INPUT_B ──┘
  *
- * Net structure:
- *   net_a: INPUT_A.Q → AND.A
- *   net_b: INPUT_B.Q → AND.B
- *   net_c: AND.Y → NOT.A
- *   net_d: NOT.Y → OUTPUT.D
+ * In the new netlist format this is just 11 lines.
+ */
+export const EXAMPLE_NETLIST: SimpleCircuit = {
+  version: 2,
+  name: "NAND Example",
+  components: [
+    { kind: "INPUT",  label: "A"    },
+    { kind: "INPUT",  label: "B"    },
+    { kind: "AND",    label: "AND1" },
+    { kind: "NOT",    label: "NOT1" },
+    { kind: "OUTPUT", label: "Q"    },
+  ],
+  connections: [
+    ["A.Q",    "AND1.A"],
+    ["B.Q",    "AND1.B"],
+    ["AND1.Y", "NOT1.A"],
+    ["NOT1.Y", "Q.D"   ],
+  ],
+};
+
+/**
+ * Legacy full-graph format (kept for backward compatibility with the import path
+ * that uses deserializeGraph).
  */
 export const EXAMPLE_CIRCUIT = {
   version: 1,
@@ -28,13 +55,13 @@ export const EXAMPLE_CIRCUIT = {
     "c_0003": {
       id: "c_0003", kind: "AND",
       position: { x: 8, y: 4 }, rotation: 0,
-      label: "AND",
+      label: "AND1",
       pinIds: ["p_0003", "p_0004", "p_0005"]
     },
     "c_0004": {
       id: "c_0004", kind: "NOT",
       position: { x: 16, y: 5 }, rotation: 0,
-      label: "NOT",
+      label: "NOT1",
       pinIds: ["p_0006", "p_0007"]
     },
     "c_0005": {
@@ -55,30 +82,10 @@ export const EXAMPLE_CIRCUIT = {
     "p_0008": { id: "p_0008", componentId: "c_0005", name: "D",   direction: "input",  localOffset: { x: 0, y: 1   }, netId: "n_0004" }
   },
   nets: {
-    "n_0001": {
-      id: "n_0001", value: "X",
-      pinIds: ["p_0001", "p_0003"],
-      wireIds: ["w_0001"],
-      junctionIds: []
-    },
-    "n_0002": {
-      id: "n_0002", value: "X",
-      pinIds: ["p_0002", "p_0004"],
-      wireIds: ["w_0003"],
-      junctionIds: []
-    },
-    "n_0003": {
-      id: "n_0003", value: "X",
-      pinIds: ["p_0005", "p_0006"],
-      wireIds: ["w_0005"],
-      junctionIds: []
-    },
-    "n_0004": {
-      id: "n_0004", value: "X",
-      pinIds: ["p_0007", "p_0008"],
-      wireIds: ["w_0006"],
-      junctionIds: []
-    }
+    "n_0001": { id: "n_0001", value: "X", pinIds: ["p_0001", "p_0003"], wireIds: ["w_0001"], junctionIds: [] },
+    "n_0002": { id: "n_0002", value: "X", pinIds: ["p_0002", "p_0004"], wireIds: ["w_0003"], junctionIds: [] },
+    "n_0003": { id: "n_0003", value: "X", pinIds: ["p_0005", "p_0006"], wireIds: ["w_0005"], junctionIds: [] },
+    "n_0004": { id: "n_0004", value: "X", pinIds: ["p_0007", "p_0008"], wireIds: ["w_0006"], junctionIds: [] }
   },
   wires: {
     "w_0001": { id: "w_0001", netId: "n_0001", from: { x: 4,  y: 4  }, to: { x: 8,  y: 4.5 }, fromPin: "p_0001", toPin: "p_0003" },
