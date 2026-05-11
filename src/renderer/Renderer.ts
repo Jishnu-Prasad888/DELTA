@@ -63,7 +63,7 @@ export class CircuitRenderer {
   private viewport = { x: 0, y: 0, scale: 1 };
   private wireColorNum:  number = 0x22c55e;
   private wireColorHover: number = 0x86efac;
-  private netValues: Record<string, import('../simulation/simulation').SigVal> = {};
+  private netValues: Record<string, import('../bridge/wasm').SigVal> = {};
   private inputOverrides: Record<string, 0 | 1> = {};
 
   constructor(canvas: HTMLCanvasElement) {
@@ -194,7 +194,7 @@ export class CircuitRenderer {
     this.dirtyOverlay = true;
   }
 
-  setNetValues(vals: Record<string, import('../simulation/simulation').SigVal>): void {
+  setNetValues(vals: Record<string, import('../bridge/wasm').SigVal>): void {
     this.netValues = vals;
     for (const id in this.graph?.components ?? {}) {
       const c = this.graph.components[id as ComponentId];
@@ -305,7 +305,7 @@ export class CircuitRenderer {
     const border = selected ? C.componentSelected : hovered ? C.componentHover : C.componentBorder;
     g.lineStyle(selected ? 2.5 : 1.5, border, 1);
     
-    let fillColor = C.component;
+    let fillColor: number = C.component;
     let fillAlpha = 0.97;
 
     if (comp.kind === 'OUTPUT' || comp.kind === 'INPUT') {

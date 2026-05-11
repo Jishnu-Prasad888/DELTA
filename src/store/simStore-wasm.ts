@@ -116,6 +116,43 @@ function netValuesToRecord(
 
 // ── Store ─────────────────────────────────────────────────────────────────────
 
+let _lastStructureGraph: CircuitGraph | null = null;
+
+function _structureChanged(graph: CircuitGraph): boolean {
+  const prev = _lastStructureGraph;
+  if (!prev) return true;
+
+  // Fast reference check — same object means nothing changed at all
+  if (prev === graph) return false;
+
+  // Compare only structural fields: component kinds/pins, net connectivity
+  // Ignore component.color and wire.color
+  const prevComps = prev.componentOrder;
+  const nextComps = graph.componentOrder;
+  if (prevComps.length !== nextComps.length) return true;
+  for (let i = 0; i < prevComps.length; i++) {
+    if (prevComps[i] !== nextComps[i]) return true;
+    const pc = prev.components[prevComps[i]];
+    const nc = graph.components[nextComps[i]];
+    if (pc.kind !== nc.kind) return true;
+    if (pc.pinIds.join(',') !== nc.pinIds.join(',')) return true;
+    if (pc.position.x !== nc.position.x || pc.position.y !== nc.position.y) return true;
+  }
+  if (Object.keys(prev.nets).join(',') !== Object.keys(graph.nets).join(',')) return true;
+  for (const nid in graph.nets) {
+    const pn = prev.nets[nid as NetId];
+    const nn = graph.nets[nid as NetId];
+    if (!pn) return true;
+    if (pn.pinIds.join(',') !== nn.pinIds.join(',')) return true;
+  }
+  if (Object.keys(prev.pins).join(',') !== Object.keys(graph.pins).join(',')) return true;
+  for (const pid in graph.pins) {
+    if (prev.pins[pid as any]?.netId !== graph.pins[pid as any]?.netId) return true;
+  }
+
+  return false; // only cosmetic properties differ
+}
+
 export const useSimStore = create<SimStore>()(
   immer((set, get) => {
 
@@ -139,7 +176,7 @@ export const useSimStore = create<SimStore>()(
 
     bridge.on('TRACES', (msg) => {
       if (msg.type !== 'TRACES') return;
-      set(s => { s.traces = msg.traces; });
+      set(s => { s.traces = msg.traces as any; });
     });
 
     bridge.on('ERROR', (msg) => {
@@ -239,11 +276,16 @@ export const useSimStore = create<SimStore>()(
       },
 
       reinit() {
-        const graph = useStore.getState().graph;
-        bridge.init(graphToFlat(graph));
-        requestTraces();
-      },
-
+  const graph = useStore.getState().graph;
+  // Only do a full WASM re-init (which wipes timing history) if the
+  // circuit STRUCTURE changed. Cosmetic-only changes (wire/output colours)
+  // just need fresh traces — the WASM state is still valid.
+  if (_structureChanged(graph)) {
+    _lastStructureGraph = graph;
+    bridge.init(graphToFlat(graph));
+  }
+  requestTraces();
+},
       reEvaluate(_graph: CircuitGraph) {
         // Legacy compat: the new engine handles re-eval automatically.
         get().reinit();
