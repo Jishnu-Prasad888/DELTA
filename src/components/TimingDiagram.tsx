@@ -113,42 +113,44 @@ export function TimingDiagram({ mode, onClose }: Props) {
           Run the simulation to see signals here.
         </div>
       ) : (
-        <div className="flex-1 flex overflow-hidden">
-          {/* Sticky label column */}
-          <div
-            className="flex-shrink-0 bg-[#080b10] border-r border-[#1e2a3a] overflow-hidden"
-            style={{ width: LABEL_W }}
-          >
-            <div style={{ height: HEADER_H }} className="border-b border-[#1e2a3a]" />
-            {traces.map((tr) => (
-              <div
-                key={tr.net_idx}
-                className="flex items-center px-2 gap-1.5 border-b border-[#1e2a3a]"
-                style={{ height: ROW_H }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                  style={{ background: SIG_COLOR['wire'] }}
-                />
-                <span
-                  className="text-[9px] font-mono truncate text-slate-400"
-                  title={tr.label}
-                >
-                  {tr.label}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* Scrollable waveform area */}
-          <div ref={scrollRef} className="flex-1 overflow-x-auto overflow-y-hidden bg-[#080b10]">
-            <svg
-              width={svgW}
-              height={svgH}
-              style={{ display: 'block', minWidth: svgW }}
+        <div ref={scrollRef} className="flex-1 overflow-auto bg-[#080b10] timing-scrollbar relative">
+          <div className="flex min-w-max">
+            {/* Sticky label column */}
+            <div
+              className="sticky left-0 z-10 bg-[#080b10] border-r border-[#1e2a3a] flex-shrink-0"
+              style={{ width: LABEL_W }}
             >
-              <WaveformContent traces={traces} totalTicks={totalTicks} svgW={svgW} />
-            </svg>
+              <div style={{ height: HEADER_H }} className="border-b border-[#1e2a3a] sticky top-0 bg-[#080b10] z-20" />
+              {traces.map((tr) => (
+                <div
+                  key={tr.net_idx}
+                  className="flex items-center px-2 gap-1.5 border-b border-[#1e2a3a] bg-[#080b10]"
+                  style={{ height: ROW_H }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                    style={{ background: SIG_COLOR['wire'] }}
+                  />
+                  <span
+                    className="text-[9px] font-mono truncate text-slate-400"
+                    title={tr.label}
+                  >
+                    {tr.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Waveform area */}
+            <div className="flex-1">
+              <svg
+                width={svgW}
+                height={svgH}
+                style={{ display: 'block', minWidth: svgW }}
+              >
+                <WaveformContent traces={traces} totalTicks={totalTicks} svgW={svgW} />
+              </svg>
+            </div>
           </div>
         </div>
       )}

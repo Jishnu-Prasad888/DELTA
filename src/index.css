@@ -27,3 +27,55 @@
 .light-mode {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* Timing Diagram Scrollbar */
+.timing-scrollbar::-webkit-scrollbar {
+  width: 16px;
+  height: 16px;
+  background-color: #0d1117;
+}
+.timing-scrollbar::-webkit-scrollbar-corner {
+  background-color: #0d1117;
+}
+.timing-scrollbar::-webkit-scrollbar-track {
+  background-color: #0d1117;
+  border-top: 1px solid #1e2a3a;
+  border-left: 1px solid #1e2a3a;
+}
+.timing-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border: 3px solid #0d1117;
+  border-radius: 8px;
+}
+.timing-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #f8fafc;
+}
+
+/* Scrollbar Buttons */
+.timing-scrollbar::-webkit-scrollbar-button:single-button {
+  background-color: #1e2a3a;
+  display: block;
+  background-size: 10px;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.timing-scrollbar::-webkit-scrollbar-button:single-button:hover {
+  background-color: #334155;
+}
+
+/* Up */
+.timing-scrollbar::-webkit-scrollbar-button:single-button:vertical:decrement {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='rgb(203,213,225)'><polygon points='50,20 80,80 20,80'/></svg>");
+}
+/* Down */
+.timing-scrollbar::-webkit-scrollbar-button:single-button:vertical:increment {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='rgb(203,213,225)'><polygon points='50,80 20,20 80,20'/></svg>");
+}
+/* Left */
+.timing-scrollbar::-webkit-scrollbar-button:single-button:horizontal:decrement {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='rgb(203,213,225)'><polygon points='20,50 80,20 80,80'/></svg>");
+}
+/* Right */
+.timing-scrollbar::-webkit-scrollbar-button:single-button:horizontal:increment {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='rgb(203,213,225)'><polygon points='80,50 20,80 20,20'/></svg>");
+}
