@@ -26,6 +26,9 @@ import type { SignalTrace } from '../bridge/wasm';
 // SigVal as used by WASM: 0=LOW, 1=HIGH, 2=UNKNOWN
 type SigVal = 0 | 1 | 2;
 
+// Augment the WASM SignalTrace locally to include our injected color.
+type ColoredTrace = SignalTrace & { color?: string };
+
 // ─── Layout constants ─────────────────────────────────────────────────────────
 const LABEL_W   = 120;
 const ROW_H     = 32;
@@ -129,7 +132,7 @@ export function TimingDiagram({ mode, onClose }: Props) {
                 >
                   <span
                     className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                    style={{ background: SIG_COLOR['wire'] }}
+                    style={{ background: (tr as ColoredTrace).color ?? SIG_COLOR['wire'] }}
                   />
                   <span
                     className="text-[9px] font-mono truncate text-slate-400"
@@ -185,7 +188,7 @@ export function TimingDiagram({ mode, onClose }: Props) {
 function WaveformContent({
   traces, totalTicks, svgW,
 }: {
-  traces: SignalTrace[];
+  traces: ColoredTrace[];
   totalTicks: number;
   svgW: number;
 }) {
@@ -233,8 +236,8 @@ function WaveformContent({
   );
 }
 
-function WaveRow({ trace, y0 }: { trace: SignalTrace; y0: number }) {
-  const color = SIG_COLOR['wire'];
+function WaveRow({ trace, y0 }: { trace: ColoredTrace; y0: number }) {
+  const color = trace.color ?? SIG_COLOR['wire'];
   const hiY   = y0 + 4;
   const loY   = y0 + ROW_H - 4;
   const midY  = y0 + ROW_H / 2;
@@ -300,7 +303,7 @@ function buildFullSVG(traces: SignalTrace[], totalTicks: number): string {
 
   traces.forEach((tr, ri) => {
     const y0    = HEADER_H + ri * ROW_H;
-    const color = SIG_COLOR['wire'];
+    const color = (tr as ColoredTrace).color ?? SIG_COLOR['wire'];
     const hiY   = y0 + 4;
     const loY   = y0 + ROW_H - 4;
     const midY  = y0 + ROW_H / 2;

@@ -66,10 +66,14 @@ const bridge = new WasmBridge(
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** Map from net index → component color, populated during buildNetLabels. */
+let _lastNetColors: Record<number, string> = {};
+
 /** Build the [netIdx, label] pairs the timing diagram needs. */
 function buildNetLabels(graph: CircuitGraph): [number, string][] {
   const netIds = Object.keys(graph.nets) as NetId[];
   const labels: [number, string][] = [];
+  const netColors: Record<number, string> = {};
 
   // Only label nets attached to INPUT / OUTPUT / CLOCK pins (for a clean diagram).
   const compIds = graph.componentOrder as ComponentId[];
@@ -95,9 +99,13 @@ function buildNetLabels(graph: CircuitGraph): [number, string][] {
         : `${comp.kind}[${cid.slice(-4)}].${pinDef?.name ?? j}`;
 
       labels.push([netIdx, label]);
+
+      // Carry the component's assigned color (if any) for this net.
+      if (comp.color) netColors[netIdx] = comp.color;
     });
   }
 
+  _lastNetColors = netColors;
   return labels;
 }
 
@@ -176,7 +184,12 @@ export const useSimStore = create<SimStore>()(
 
     bridge.on('TRACES', (msg) => {
       if (msg.type !== 'TRACES') return;
-      set(s => { s.traces = msg.traces as any; });
+      // Attach the color that was captured during buildNetLabels for each net.
+      const coloredTraces = msg.traces.map(tr => ({
+        ...tr,
+        color: _lastNetColors[tr.net_idx] ?? undefined,
+      }));
+      set(s => { s.traces = coloredTraces as any; });
     });
 
     bridge.on('ERROR', (msg) => {
