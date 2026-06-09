@@ -14,6 +14,7 @@ import { serializeGraph, deserializeGraph } from '../model/serialization';
 import { serializeNetlist, deserializeNetlist, isNetlistFormat } from '../model/netlist';
 import { EXAMPLE_CIRCUIT } from '../model/example';
 import { SimToolbar } from './SimToolbar';
+import { CodeEditorModal } from './CodeEditorModal';
 import type { PanelMode } from './TimingDiagram';
 
 interface Props {
@@ -45,6 +46,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
   const hasSelection = selComps.size > 0 || selWires.size > 0;
 
   const [showFileMenu, setShowFileMenu] = useState(false);
+  const [showCodeEditor, setShowCodeEditor] = useState(false);
 
   // ── Export: human-readable netlist (.circuit) ─────────────────────────────
 
@@ -209,6 +211,11 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
         <ToolbarBtn onClick={removeSelected} label="⌫"        title="Delete" danger disabled={!hasSelection} />
       </div>
 
+      <div className="w-px h-5 bg-[#1e2a3a] flex-shrink-0" />
+
+      {/* ── Code Editor ────────────────────────────────────────────────────── */}
+      <ToolbarBtn onClick={() => setShowCodeEditor(true)} label="</>" title="Code Editor" />
+
       {/* ── Wire colour picker ─────────────────────────────────────────────── */}
       <div className="hidden sm:flex items-center gap-1 flex-shrink-0">
         <div className="w-px h-5 bg-[#1e2a3a] flex-shrink-0" />
@@ -264,6 +271,9 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
         <span><span className="text-slate-400">{wireCount}</span> wires</span>
         <span><span className="text-slate-400">{netCount}</span> nets</span>
       </div>
+
+      {/* ── Code Editor Modal ──────────────────────────────────────────────── */}
+      <CodeEditorModal isOpen={showCodeEditor} onClose={() => setShowCodeEditor(false)} />
     </header>
   );
 }
