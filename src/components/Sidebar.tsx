@@ -14,6 +14,37 @@ interface PaletteItem {
 
 const GROUP_ORDER = ['Gates', 'I/O', 'Clock'];
 
+type SidebarSectionId = 'tools' | 'search' | 'components' | 'add' | 'shortcuts';
+
+const DEFAULT_SECTION_ORDER: SidebarSectionId[] = ['tools', 'search', 'components', 'add', 'shortcuts'];
+
+function normalizeOrder(order: SidebarSectionId[]): SidebarSectionId[] {
+  const seen = new Set<SidebarSectionId>();
+  const next: SidebarSectionId[] = [];
+  for (const id of order) {
+    if (DEFAULT_SECTION_ORDER.includes(id) && !seen.has(id)) {
+      seen.add(id);
+      next.push(id);
+    }
+  }
+  for (const id of DEFAULT_SECTION_ORDER) {
+    if (!seen.has(id)) next.push(id);
+  }
+  return next;
+}
+
+function readStoredSectionOrder(): SidebarSectionId[] {
+  if (typeof window === 'undefined') return DEFAULT_SECTION_ORDER;
+  try {
+    const raw = localStorage.getItem('delta-sidebar-sections');
+    if (!raw) return DEFAULT_SECTION_ORDER;
+    const parsed = JSON.parse(raw) as SidebarSectionId[];
+    return normalizeOrder(parsed);
+  } catch {
+    return DEFAULT_SECTION_ORDER;
+  }
+}
+
 const BUILTIN_PALETTE: PaletteItem[] = [
   { kind: 'INPUT',  label: 'Input',  icon: <InputIcon />, group: 'I/O' },
   { kind: 'OUTPUT', label: 'Output', icon: <OutputIcon />, group: 'I/O' },
@@ -40,6 +71,11 @@ export function Sidebar({ onClose }: SidebarProps) {
   const [expandShortcuts, setExpandShortcuts] = useState(true);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery]       = useState('');
+
+  const [sectionOrder, setSectionOrder] = useState<SidebarSectionId[]>(() => readStoredSectionOrder());
+  const [draggingSection, setDraggingSection] = useState<SidebarSectionId | null>(null);
+  const [dropTarget, setDropTarget] = useState<SidebarSectionId | 'end' | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
 
   const [sidebarWidth, setSidebarWidth] = useState(208);
   const draggingRef = React.useRef(false);
@@ -157,29 +193,9 @@ export function Sidebar({ onClose }: SidebarProps) {
 
   const activeTool = interaction.tool;
 
-  return (
-    <>
-      <aside 
-        style={{ width: sidebarWidth }}
-        className="flex flex-col h-full bg-transparent flex-shrink-0 select-none overflow-y-auto relative p-2 md:p-3 gap-2"
-      >
-        <div
-          onMouseDown={onDragStart}
-          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#cfc2ff] z-10 transition-colors hidden md:block"
-        />
-
-        {/* ── Mobile close button ───────────────────────────────────────────── */}
-        <div className="md:hidden flex items-center justify-between px-3 py-2 clay-panel">
-          <span className="text-[10px] font-mono text-[var(--muted)] uppercase tracking-widest">Panel</span>
-          <button
-            onClick={onClose}
-            className="w-7 h-7 flex items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--panel-soft)] transition-colors"
-          >
-            ×
-          </button>
-        </div>
-
-        {/* ── Tool buttons ─────────────────────────────────────────────────── */}
+  const sections: Record<SidebarSectionId, { content: React.ReactNode; grow?: boolean }> = {
+    tools: {
+      content: (
         <div className="clay-panel p-3">
           <button
             onClick={() => setExpandTools(v => !v)}
@@ -211,8 +227,10 @@ export function Sidebar({ onClose }: SidebarProps) {
             </div>
           )}
         </div>
-
-        {/* ── Search Bar ─────────────────────────────────────────────────── */}
+      ),
+    },
+    search: {
+      content: (
         <div className="clay-panel p-3">
           <input
             type="text"
@@ -222,9 +240,11 @@ export function Sidebar({ onClose }: SidebarProps) {
             className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-3 py-2 text-[12px] font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
           />
         </div>
-
-        {/* ── Groups ────────────────────────────────────────────────────────── */}
-        <div className="flex-1 overflow-y-auto">
+      ),
+    },
+    components: {
+      content: (
+        <div className="flex flex-col gap-2">
           {sortedGroupNames.map(g => {
             const isExpanded = expandedGroups[g] !== false;
             const items = groupedItems[g];
@@ -280,9 +300,11 @@ export function Sidebar({ onClose }: SidebarProps) {
             );
           })}
         </div>
-
-        {/* Add component button (Anchored at the bottom above shortcuts) */}
-        <div className="sticky bottom-2 z-10">
+      ),
+    },
+    add: {
+      content: (
+        <div>
           <button
             onClick={() => setShowAddModal(true)}
             className="w-full py-3 rounded-xl border border-dashed border-[var(--border)] bg-[var(--panel)] hover:border-[var(--accent)] hover:bg-[var(--panel-soft)] text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--text)] transition-all flex items-center justify-center gap-2 shadow-[var(--shadow)]"
@@ -291,8 +313,10 @@ export function Sidebar({ onClose }: SidebarProps) {
             <span>New Component</span>
           </button>
         </div>
-
-        {/* ── Keyboard shortcuts (hidden on very small heights) ─────────────── */}
+      ),
+    },
+    shortcuts: {
+      content: (
         <div className="clay-panel p-3 hidden sm:block">
           <button
             onClick={() => setExpandShortcuts(v => !v)}
@@ -319,6 +343,133 @@ export function Sidebar({ onClose }: SidebarProps) {
             </div>
           )}
         </div>
+      ),
+    },
+  };
+
+  const handleSectionDragStart = useCallback((id: SidebarSectionId) => (e: React.DragEvent) => {
+    setDraggingSection(id);
+    setDropTarget(null);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
+  }, []);
+
+  const handleSectionDragOver = useCallback((targetId: SidebarSectionId | 'end') => (e: React.DragEvent) => {
+    if (!draggingSection) return;
+    e.preventDefault();
+    setDropTarget(targetId);
+
+    // Auto-scroll when near edges during drag
+    const scrollEl = scrollRef.current;
+    if (scrollEl) {
+      const rect = scrollEl.getBoundingClientRect();
+      const edge = 48;
+      const speed = 24;
+      if (e.clientY - rect.top < edge) {
+        scrollEl.scrollTop -= speed;
+      } else if (rect.bottom - e.clientY < edge) {
+        scrollEl.scrollTop += speed;
+      }
+    }
+  }, [draggingSection]);
+
+  const handleSectionDrop = useCallback((targetId: SidebarSectionId | 'end') => (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!draggingSection) return;
+    setSectionOrder(prev => {
+      const next = prev.filter(id => id !== draggingSection);
+      if (targetId === 'end') {
+        next.push(draggingSection);
+      } else {
+        const idx = next.indexOf(targetId);
+        if (idx === -1) next.push(draggingSection);
+        else next.splice(idx, 0, draggingSection);
+      }
+      const normalized = normalizeOrder(next);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('delta-sidebar-sections', JSON.stringify(normalized));
+      }
+      return normalized;
+    });
+    setDraggingSection(null);
+    setDropTarget(null);
+  }, [draggingSection]);
+
+  const handleSectionDragEnd = useCallback(() => {
+    setDraggingSection(null);
+    setDropTarget(null);
+  }, []);
+
+  React.useEffect(() => {
+    const reset = () => { setDraggingSection(null); setDropTarget(null); };
+    window.addEventListener('dragend', reset);
+    window.addEventListener('drop', reset);
+    return () => {
+      window.removeEventListener('dragend', reset);
+      window.removeEventListener('drop', reset);
+    };
+  }, []);
+
+  return (
+    <>
+        <aside
+          ref={scrollRef}
+          style={{ width: sidebarWidth }}
+          className="flex flex-col h-full min-h-0 bg-transparent flex-shrink-0 select-none overflow-y-auto relative p-2 md:p-3 gap-2"
+        >
+        <div
+          onMouseDown={onDragStart}
+          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#cfc2ff] z-10 transition-colors hidden md:block"
+        />
+
+        {/* ── Mobile close button ───────────────────────────────────────────── */}
+        <div className="md:hidden flex items-center justify-between px-3 py-2 clay-panel">
+          <span className="text-[10px] font-mono text-[var(--muted)] uppercase tracking-widest">Panel</span>
+          <button
+            onClick={onClose}
+            className="w-7 h-7 flex items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--panel-soft)] transition-colors"
+          >
+            ×
+          </button>
+        </div>
+
+      {sectionOrder.map(id => {
+        const section = sections[id];
+        if (!section) return null;
+        return (
+          <div
+            key={id}
+            onDragOver={handleSectionDragOver(id)}
+            onDrop={handleSectionDrop(id)}
+              className="group/section relative flex-none"
+            style={{
+              opacity: draggingSection === id ? 0.85 : 1,
+              outline: dropTarget === id ? '1px dashed var(--border-strong)' : 'none',
+              outlineOffset: dropTarget === id ? 4 : 0,
+            }}
+            >
+              <button
+                draggable
+                onDragStart={handleSectionDragStart(id)}
+                onDragEnd={handleSectionDragEnd}
+                className="absolute -left-2 top-2 text-[var(--muted)] hover:text-[var(--text)] cursor-grab px-1 py-0.5 rounded transition-opacity opacity-0 group-hover/section:opacity-100"
+                title="Drag to reorder section"
+                aria-label="Drag to reorder section"
+              >
+                ⋮⋮
+              </button>
+              {section.content}
+            </div>
+          );
+        })}
+
+        {/* Drop zone at end */}
+        <div
+          onDragOver={handleSectionDragOver('end')}
+          onDrop={handleSectionDrop('end')}
+          className="h-4 flex-none"
+          style={{ outline: dropTarget === 'end' ? '1px dashed var(--border-strong)' : 'none', outlineOffset: dropTarget === 'end' ? 4 : 0 }}
+        />
       </aside>
 
       {showAddModal && <AddComponentModal onClose={handleModalClose} />}

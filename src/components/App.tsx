@@ -68,7 +68,7 @@ export function App() {
         onToggleSidebar={() => setSidebarOpen(v => !v)}
       />
 
-      <div className="flex flex-1 overflow-hidden relative">
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* ── Mobile: sidebar as a fixed overlay drawer ─────────────────────── */}
         {sidebarOpen && (
           <>
@@ -90,9 +90,9 @@ export function App() {
         </div>
 
         {/* Right column: Canvas + optional split panel */}
-        <div className="flex flex-col flex-1 overflow-hidden">
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {/* Canvas fills remaining space */}
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex min-h-0 overflow-hidden">
             <Canvas />
           </div>
 
