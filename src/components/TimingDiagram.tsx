@@ -33,13 +33,12 @@ const HEADER_H = 24;
 
 // ─── Colours ─────────────────────────────────────────────────────────────────
 const SIG_COLOR: Record<string, string> = {
-  clock: "#06b6d4",
-  input: "#3b82f6",
-  output: "#22c55e",
-  wire: "#8b5cf6",
+  clock: "#63c4ff",
+  input: "#7b83ff",
+  output: "#47b49d",
+  wire: "#c07bff",
 };
-
-const SIG_X = "#374151";
+const SIG_X = "#c9c0e6";
 
 export type PanelMode = "split" | "modal" | "collapsed";
 
@@ -185,12 +184,12 @@ export function TimingDiagram({ mode, onClose }: Props) {
   const inner = (
     <div className="flex flex-col h-full">
       {/* Panel header */}
-      <div className="flex items-center gap-2 px-3 py-1.5 bg-[#0d1117] border-b border-[#1e2a3a] flex-shrink-0 select-none">
-        <span className="text-[10px] font-mono font-semibold text-slate-400 uppercase tracking-widest">
+      <div className="flex items-center gap-2 px-4 py-2 bg-[var(--panel)] border-b border-[var(--border)] flex-shrink-0 select-none rounded-t-xl">
+        <span className="text-[11px] font-mono font-semibold text-[var(--muted)] uppercase tracking-widest">
           ⚡ Timing Diagram
         </span>
 
-        <span className="text-[10px] font-mono text-slate-600">
+        <span className="text-[11px] font-mono text-[var(--muted)]">
           {totalTicks} ticks · {orderedTraces.length} signals
         </span>
 
@@ -223,17 +222,17 @@ export function TimingDiagram({ mode, onClose }: Props) {
       ) : (
         <div
           ref={scrollRef}
-          className="flex-1 overflow-auto bg-[#080b10] timing-scrollbar relative"
+          className="flex-1 overflow-auto bg-[var(--panel-soft)] timing-scrollbar relative"
         >
           <div className="flex min-w-max">
             {/* Sticky label column */}
             <div
-              className="sticky left-0 z-10 bg-[#080b10] border-r border-[#1e2a3a] flex-shrink-0"
+              className="sticky left-0 z-10 bg-[var(--panel-soft)] border-r border-[var(--border)] flex-shrink-0"
               style={{ width: LABEL_W }}
             >
               <div
                 style={{ height: HEADER_H }}
-                className="border-b border-[#1e2a3a] sticky top-0 bg-[#080b10] z-20"
+                className="border-b border-[var(--border)] sticky top-0 bg-[var(--panel-soft)] z-20"
               />
 
               {orderedTraces.map((tr, index) => (
@@ -245,16 +244,16 @@ export function TimingDiagram({ mode, onClose }: Props) {
                   onDrop={() => onDropRow(index)}
                   className="
                     flex items-center px-2 gap-1.5
-                    border-b border-[#1e2a3a]
-                    bg-[#080b10]
+                    border-b border-[var(--border)]
+                    bg-[var(--panel-soft)]
                     cursor-move
-                    hover:bg-[#101722]
+                    hover:bg-[var(--panel)]
                     transition-colors
                   "
                   style={{ height: ROW_H }}
                 >
                   {/* Move buttons */}
-                  <div className="flex flex-col mr-1">
+                   <div className="flex flex-col mr-1 text-[var(--muted)]">
                     <button
                       onClick={() => moveTrace(index, -1)}
                       className="
@@ -283,17 +282,17 @@ export function TimingDiagram({ mode, onClose }: Props) {
                   </div>
 
                   {/* Signal color dot */}
-                  <span
-                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                    style={{
-                      background:
-                        (tr as ColoredTrace).color ?? SIG_COLOR["wire"],
-                    }}
-                  />
+                   <span
+                     className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
+                     style={{
+                       background:
+                         (tr as ColoredTrace).color ?? SIG_COLOR["wire"],
+                     }}
+                   />
 
                   {/* Label */}
                   <span
-                    className="text-[9px] font-mono truncate text-slate-400"
+                    className="text-[11px] font-mono truncate text-[var(--text)]"
                     title={tr.label}
                   >
                     {tr.label}
@@ -331,7 +330,7 @@ export function TimingDiagram({ mode, onClose }: Props) {
         className="
           fixed inset-0 z-40
           flex items-end justify-center
-          bg-black/50 backdrop-blur-sm sm:pb-4
+          bg-black/30 backdrop-blur-sm sm:pb-4
         "
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onClose();
@@ -339,10 +338,10 @@ export function TimingDiagram({ mode, onClose }: Props) {
       >
         <div
           className="
-            bg-[#0d1117]
-            border border-[#1e2a3a]
-            rounded-xl
-            shadow-2xl
+            bg-[var(--panel)]
+            border border-[var(--border)]
+            rounded-2xl
+            shadow-[var(--shadow)]
             w-full sm:w-[95vw] lg:w-[90vw]
             overflow-hidden
             flex flex-col
@@ -359,7 +358,7 @@ export function TimingDiagram({ mode, onClose }: Props) {
   }
 
   return (
-    <div className="flex flex-col h-full border-t border-[#1e2a3a] bg-[#080b10]">
+    <div className="flex flex-col h-full border-t border-[var(--border)] bg-[var(--panel-soft)] rounded-t-2xl">
       {inner}
     </div>
   );
@@ -386,7 +385,7 @@ function WaveformContent({
           y1={0}
           x2={ti * TICK_W}
           y2={HEADER_H + traces.length * ROW_H}
-          stroke="#1e2a3a"
+          stroke="#e4dcff"
           strokeWidth={ti % 5 === 0 ? 0.8 : 0.4}
         />
       ))}
@@ -412,7 +411,7 @@ function WaveformContent({
         y1={HEADER_H}
         x2={svgW}
         y2={HEADER_H}
-        stroke="#1e2a3a"
+        stroke="#e4dcff"
         strokeWidth={1}
       />
 
@@ -427,7 +426,7 @@ function WaveformContent({
               y={y0}
               width={svgW}
               height={ROW_H}
-              fill={ri % 2 === 0 ? "#09010e08" : "transparent"}
+              fill={ri % 2 === 0 ? "#f5f0ff66" : "transparent"}
             />
 
             <line
@@ -435,7 +434,7 @@ function WaveformContent({
               y1={y0 + ROW_H}
               x2={svgW}
               y2={y0 + ROW_H}
-              stroke="#1e2a3a"
+              stroke="#e4dcff"
               strokeWidth={0.5}
             />
 
@@ -659,14 +658,7 @@ function HeaderBtn({
     <button
       onClick={onClick}
       title={title}
-      className="
-        px-2 py-0.5 rounded
-        text-[10px] font-mono
-        text-slate-500
-        hover:text-slate-200
-        hover:bg-[#1e2a3a]
-        transition-colors
-      "
+      className="px-3 py-1 rounded-full text-[11px] font-mono text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors shadow-[var(--inset)]"
     >
       {label}
     </button>

@@ -151,7 +151,7 @@ export const useStore = create<CircuitStore>()(
       future:  [],
       canUndo: false,
       canRedo: false,
-      theme:   'dark',
+      theme:   'light',
 
       setTheme: (theme) => set(s => { s.theme = theme; }),
 

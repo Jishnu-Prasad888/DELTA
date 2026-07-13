@@ -7,6 +7,7 @@
  */
 
 import React, { useState, useCallback, useRef } from 'react';
+import { Play, Square, StepForward, RefreshCcw, Zap, Waves, ToggleLeft, ChevronDown, Clock3 } from 'lucide-react';
 import { useSimStore } from '../store/simStore';
 import { useStore } from '../store';
 import type { PanelMode } from './TimingDiagram';
@@ -72,16 +73,16 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
       <button
         onClick={running ? stop : start}
         title={running ? 'Stop simulation' : 'Run simulation'}
-        className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded text-[10px] font-mono font-semibold transition-all ${
+        className={`clay-button h-10 px-3 sm:px-3.5 py-2 text-[11px] font-semibold ${
           running
-            ? 'bg-red-900/40 border border-red-700/50 text-red-400 hover:bg-red-800/50'
-            : 'bg-green-900/40 border border-green-700/50 text-green-400 hover:bg-green-800/50'
+            ? 'bg-gradient-to-r from-[#ffe0e8] to-[#ffd0d7] text-[var(--danger)]'
+            : 'bg-gradient-to-r from-[#d7f7ec] to-[#e8ddff] text-[var(--accent-2)]'
         }`}
       >
         {running ? (
-          <><StopIcon /><span className="hidden sm:inline"> Stop</span></>
+          <><Square size={14} /><span className="hidden sm:inline"> Stop</span></>
         ) : (
-          <><PlayIcon /><span className="hidden sm:inline"> Run</span></>
+          <><Play size={14} /><span className="hidden sm:inline"> Run</span></>
         )}
       </button>
 
@@ -91,7 +92,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
         title="Advance one tick"
         disabled={running}
       >
-        <StepIcon />
+        <StepForward size={14} />
         <span className="hidden sm:inline">Step</span>
       </SimBtn>
 
@@ -101,12 +102,12 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
         title="Reset simulation"
         danger
       >
-        <ResetIcon />
+        <RefreshCcw size={14} />
       </SimBtn>
 
       {/* ── Tick counter (hidden on xs) ────────────────────────────────────── */}
       <div
-        className="hidden sm:block px-2 py-0.5 bg-[#0a0d12] border border-[#1e2a3a] rounded text-[10px] font-mono text-slate-500 select-none"
+        className="hidden sm:block px-3 py-1 bg-[var(--panel)] border border-[var(--border)] rounded-full text-[11px] font-mono text-[var(--muted)] select-none shadow-[var(--shadow)]"
         title="Current tick"
       >
         t={tick}
@@ -115,19 +116,18 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
       {/* ── Clock controls (only when CLOCK present, hidden on xs) ─────────── */}
       {hasClock && (
         <>
-          <div className="hidden sm:block w-px h-4 bg-[#1e2a3a]" />
+          <div className="hidden sm:block w-px h-4 bg-[var(--border)]" />
 
           {/* CLK state indicator */}
           <div
-            className={`hidden sm:flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono select-none ${
+            className={`hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-mono select-none shadow-[var(--shadow)] ${
               clockState === 1
-                ? 'bg-cyan-900/30 border-cyan-700/40 text-cyan-400'
-                : 'bg-[#0a0d12] border-[#1e2a3a] text-slate-600'
+                ? 'bg-gradient-to-r from-[#d7f7ec] to-[#e8ddff] border-[var(--border)] text-[var(--accent-2)]'
+                : 'bg-[var(--panel)] border-[var(--border)] text-[var(--muted)]'
             }`}
             title="Current clock state"
           >
-            <ClockIcon active={clockState === 1} />
-            CLK {clockState === 1 ? 'HI' : 'LO'}
+            <Clock3 size={14} /> CLK {clockState === 1 ? 'HI' : 'LO'}
           </div>
 
           {/* Manual pulse */}
@@ -137,7 +137,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
               title="Manual clock pulse (one full cycle)"
               disabled={running}
             >
-              <PulseIcon />
+              <Zap size={14} />
               <span className="hidden md:inline">Pulse</span>
             </SimBtn>
           </div>
@@ -147,10 +147,10 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
             <button
               onClick={() => setShowClockMenu(v => !v)}
               title="Clock frequency settings"
-              className="flex items-center gap-1 px-2 py-0.5 rounded border border-[#1e2a3a] bg-[#0a0d12] text-[10px] font-mono text-slate-400 hover:text-slate-200 hover:border-cyan-700/50 transition-colors"
+              className="clay-button h-10 px-3 py-2 text-[11px] font-mono text-[var(--muted)]"
             >
               <span>{clockHz < 1 ? clockHz.toFixed(1) : Math.round(clockHz)}Hz</span>
-              <ChevronIcon />
+              <ChevronDown size={14} />
             </button>
 
             {showClockMenu && (
@@ -167,20 +167,20 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
       {/* ── Input overrides (hidden on xs) ────────────────────────────────── */}
       {inputComponents.length > 0 && (
         <>
-          <div className="hidden sm:block w-px h-4 bg-[#1e2a3a]" />
+          <div className="hidden sm:block w-px h-4 bg-[var(--border)]" />
           <div className="hidden sm:block relative">
             <button
               onClick={() => setShowInputs(v => !v)}
               title="Toggle input values"
-              className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono transition-colors ${
+              className={`clay-button h-10 px-3 py-2 text-[11px] font-mono ${
                 showInputs
-                  ? 'bg-blue-900/30 border-blue-700/50 text-blue-400'
-                  : 'bg-[#0a0d12] border-[#1e2a3a] text-slate-400 hover:text-slate-200'
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--muted)]'
               }`}
             >
-              <InputsIcon />
+              <ToggleLeft size={14} />
               <span className="hidden md:inline">Inputs</span>
-              <ChevronIcon />
+              <ChevronDown size={14} />
             </button>
 
             {showInputs && (
@@ -195,17 +195,17 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
       )}
 
       {/* ── Timing panel toggle ───────────────────────────────────────────── */}
-      <div className="w-px h-4 bg-[#1e2a3a]" />
+      <div className="w-px h-4 bg-[var(--border)]" />
       <button
         onClick={cyclePanelMode}
         title={`Timing diagram: ${panelMode} → cycle`}
-        className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono transition-colors ${
+        className={`clay-button h-10 px-3 py-2 text-[11px] font-mono ${
           panelMode !== 'collapsed'
-            ? 'bg-violet-900/30 border-violet-700/50 text-violet-400'
-            : 'bg-[#0a0d12] border-[#1e2a3a] text-slate-500 hover:text-slate-200'
+            ? 'text-[var(--accent)]'
+            : 'text-[var(--muted)]'
         }`}
       >
-        <WaveIcon />
+        <Waves size={14} />
         <span className="hidden sm:inline">
           {panelMode === 'split' ? 'Split' : panelMode === 'modal' ? 'Modal' : 'Timing'}
         </span>
@@ -222,10 +222,10 @@ function ClockMenu({
 
   return (
     <div
-      className="absolute top-full mt-1 right-0 z-50 bg-[#0d1117] border border-[#1e2a3a] rounded-lg shadow-xl p-3 w-52"
+      className="absolute top-full mt-2 right-0 z-50 clay-panel p-3 w-60"
       onMouseLeave={onClose}
     >
-      <p className="text-[9px] font-mono text-slate-600 uppercase tracking-widest mb-2">Clock Frequency</p>
+      <p className="text-[11px] font-mono text-[var(--muted)] uppercase tracking-widest mb-2">Clock Frequency</p>
 
       {/* Custom Hz input */}
       <div className="flex items-center gap-2 mb-3">
@@ -234,9 +234,9 @@ function ClockMenu({
           min={0.1} max={1000} step={0.1}
           value={hz}
           onChange={e => onChange(parseFloat(e.target.value))}
-          className="flex-1 bg-[#080b10] border border-[#1e2a3a] focus:border-cyan-600 rounded px-2 py-1 text-xs font-mono text-slate-200 outline-none"
+          className="flex-1 bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-2 text-xs font-mono text-[var(--text)] outline-none shadow-inner"
         />
-        <span className="text-[10px] font-mono text-slate-500">Hz</span>
+        <span className="text-[11px] font-mono text-[var(--muted)]">Hz</span>
       </div>
 
       {/* Slider */}
@@ -245,7 +245,7 @@ function ClockMenu({
         min={0.1} max={100} step={0.1}
         value={Math.min(hz, 100)}
         onChange={e => onChange(parseFloat(e.target.value))}
-        className="w-full accent-cyan-500 mb-3"
+        className="w-full accent-[var(--accent)] mb-3"
       />
 
       {/* Presets */}
@@ -254,10 +254,10 @@ function ClockMenu({
           <button
             key={p}
             onClick={() => { onChange(p); onClose(); }}
-            className={`py-0.5 rounded text-[9px] font-mono transition-colors ${
+            className={`py-1 rounded-lg text-[11px] font-mono transition-colors ${
               Math.abs(hz - p) < 0.01
-                ? 'bg-cyan-700 text-white'
-                : 'bg-[#1e2a3a] text-slate-400 hover:bg-[#2a3a4a] hover:text-slate-200'
+                ? 'bg-gradient-to-r from-[#d7f7ec] to-[#e8ddff] text-[var(--text)] shadow-[var(--shadow)]'
+                : 'bg-[var(--panel-soft)] text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
             {p >= 1 ? `${p}` : p.toFixed(1)}
@@ -265,7 +265,7 @@ function ClockMenu({
         ))}
       </div>
 
-      <p className="text-[9px] font-mono text-slate-700 mt-2">
+      <p className="text-[11px] font-mono text-[var(--muted)] mt-2">
         Period: {(1000 / hz).toFixed(1)}ms · Half: {(500 / hz).toFixed(1)}ms
       </p>
     </div>
@@ -287,10 +287,10 @@ function InputsMenu({
 
   return (
     <div
-      className="absolute top-full mt-1 right-0 z-50 bg-[#0d1117] border border-[#1e2a3a] rounded-lg shadow-xl p-3 w-48"
+      className="absolute top-full mt-2 right-0 z-50 clay-panel p-3 w-56"
       onMouseLeave={onClose}
     >
-      <p className="text-[9px] font-mono text-slate-600 uppercase tracking-widest mb-2">Manual Inputs</p>
+      <p className="text-[11px] font-mono text-[var(--muted)] uppercase tracking-widest mb-2">Manual Inputs</p>
       <div className="space-y-1.5">
         {inputComponents.map(comp => {
           const def = { inputs: [], outputs: [{ name: 'Q', offsetX: 2, offsetY: 1 }] };
@@ -301,16 +301,16 @@ function InputsMenu({
 
           return (
             <div key={comp.id} className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono text-slate-400 truncate flex-1">
+              <span className="text-[11px] font-mono text-[var(--muted)] truncate flex-1">
                 {comp.label || comp.kind}
               </span>
               <button
                 onClick={() => netId && setInput(netId, val === 0 ? 1 : 0)}
                 disabled={!netId}
-                className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold transition-all border ${
+                className={`clay-button h-9 px-3 py-1 text-[11px] font-mono font-semibold ${
                   val === 1
-                    ? 'bg-green-800/50 border-green-600/50 text-green-300'
-                    : 'bg-[#1e2a3a] border-[#2a3a4a] text-slate-500 hover:text-slate-300'
+                    ? 'text-[var(--accent-2)]'
+                    : 'text-[var(--muted)]'
                 }`}
               >
                 {val === 1 ? 'HI' : 'LO'}
@@ -319,7 +319,7 @@ function InputsMenu({
           );
         })}
       </div>
-      <p className="text-[9px] font-mono text-slate-700 mt-2">Click to toggle</p>
+      <p className="text-[11px] font-mono text-[var(--muted)] mt-2">Click to toggle</p>
     </div>
   );
 }
@@ -339,31 +339,11 @@ function SimBtn({
       onClick={onClick}
       title={title}
       disabled={disabled}
-      className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-        danger
-          ? 'border-[#1e2a3a] text-red-500 hover:bg-red-900/30 hover:text-red-300'
-          : 'border-[#1e2a3a] text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200'
-      }`}
+      className={`clay-button h-10 px-3 py-2 text-[11px] font-mono font-semibold ${
+        danger ? 'text-[var(--danger)]' : 'text-[var(--muted)]'
+      } ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
     >
       {children}
     </button>
-  );
-}
-
-// ─── Icons (inline SVG) ───────────────────────────────────────────────────────
-const PlayIcon  = () => <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="currentColor"><polygon points="1,0 9,5 1,10"/></svg>;
-const StopIcon  = () => <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="1" width="8" height="8"/></svg>;
-const StepIcon  = () => <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="currentColor"><polygon points="0,0 6,5 0,10"/><rect x="7" y="0" width="3" height="10"/></svg>;
-const ResetIcon = () => <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 5A4 4 0 1 1 5 1"/><polyline points="5,0 7,2 5,4"/></svg>;
-const PulseIcon = () => <svg className="w-2.5 h-2.5" viewBox="0 0 12 8" fill="none" stroke="currentColor" strokeWidth="1.2"><polyline points="0,6 2,6 2,2 4,2 4,6 6,6 6,2 8,2 8,6 10,6"/></svg>;
-const WaveIcon  = () => <svg className="w-2.5 h-2.5" viewBox="0 0 12 8" fill="none" stroke="currentColor" strokeWidth="1.2"><polyline points="0,5 2,5 2,2 5,2 5,5 7,5 7,2 10,2 10,5 12,5"/></svg>;
-const InputsIcon = () => <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="0" y="2" width="7" height="6" rx="1.5"/><line x1="7" y1="5" x2="10" y2="5"/></svg>;
-const ChevronIcon = () => <svg className="w-2 h-2" viewBox="0 0 6 6" fill="none" stroke="currentColor" strokeWidth="1.5"><polyline points="1,2 3,4 5,2"/></svg>;
-
-function ClockIcon({ active }: { active: boolean }) {
-  return (
-    <svg className="w-2.5 h-2.5" viewBox="0 0 12 8" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.2}>
-      <polyline points="0,6 2,6 2,2 4,2 4,6 6,6 6,2 8,2 8,6 10,6" />
-    </svg>
   );
 }

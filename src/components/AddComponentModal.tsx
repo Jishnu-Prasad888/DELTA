@@ -94,18 +94,18 @@ export function AddComponentModal({ onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
       onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-[#0d1117] border border-[#1e2a3a] rounded-xl shadow-2xl w-[680px] max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-2xl shadow-[var(--shadow)] w-[720px] max-h-[90vh] flex flex-col overflow-hidden">
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#1e2a3a]">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)] bg-[var(--panel-soft)]">
           <div>
-            <h2 className="text-sm font-semibold text-slate-100 font-mono tracking-wide">
+            <h2 className="text-sm font-semibold text-[var(--text)] font-mono tracking-wide">
               ◈ New Component
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5 font-mono">
+            <p className="text-xs text-[var(--muted)] mt-0.5 font-mono">
               {step === 'define' ? 'Step 1 — Define pins' :
                step === 'truth-table' ? 'Step 2 — Fill truth table' :
                'Step 3 — Preview & add'}
@@ -114,17 +114,17 @@ export function AddComponentModal({ onClose }: Props) {
           {/* Step indicators */}
           <div className="flex items-center gap-2">
             {(['define', 'truth-table', 'preview'] as Step[]).map((s, i) => (
-              <div key={s} className="flex items-center gap-1">
-                <div className={`w-2 h-2 rounded-full transition-colors ${
-                  step === s ? 'bg-blue-400' :
+                <div key={s} className="flex items-center gap-1">
+                <div className={`w-2.5 h-2.5 rounded-full transition-colors ${
+                  step === s ? 'bg-[var(--accent)]' :
                   (['define', 'truth-table', 'preview'] as Step[]).indexOf(step) > i
-                    ? 'bg-blue-700' : 'bg-[#2a3045]'
+                    ? 'bg-[var(--border-strong)]' : 'bg-[var(--border)]'
                 }`} />
               </div>
             ))}
             <button
               onClick={onClose}
-              className="ml-3 text-slate-500 hover:text-slate-200 text-lg leading-none"
+              className="ml-3 text-[var(--muted)] hover:text-[var(--text)] text-lg leading-none"
             >×</button>
           </div>
         </div>
@@ -165,13 +165,13 @@ export function AddComponentModal({ onClose }: Props) {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-[#1e2a3a]">
+        <div className="flex items-center justify-between px-6 py-4 border-t border-[var(--border)] bg-[var(--panel-soft)]">
           <button
             onClick={() => {
               if (step === 'truth-table') setStep('define');
               else if (step === 'preview') setStep('truth-table');
             }}
-            className={`px-4 py-1.5 rounded text-xs font-mono text-slate-400 hover:text-slate-200 hover:bg-[#1e2a3a] transition-colors ${
+            className={`px-4 py-1.5 rounded-lg text-xs font-mono text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors ${
               step === 'define' ? 'invisible' : ''
             }`}
           >
@@ -181,7 +181,7 @@ export function AddComponentModal({ onClose }: Props) {
           {step === 'define' && (
             <button
               onClick={goToTruthTable}
-              className="px-5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono transition-colors"
+              className="px-5 py-2 rounded-lg bg-gradient-to-r from-[#d7f7ec] to-[#e8ddff] text-[var(--text)] text-xs font-mono font-semibold shadow-[var(--shadow)]"
             >
               Next →
             </button>
@@ -189,7 +189,7 @@ export function AddComponentModal({ onClose }: Props) {
           {step === 'truth-table' && (
             <button
               onClick={() => setStep('preview')}
-              className="px-5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-mono transition-colors"
+              className="px-5 py-2 rounded-lg bg-gradient-to-r from-[#d7f7ec] to-[#e8ddff] text-[var(--text)] text-xs font-mono font-semibold shadow-[var(--shadow)]"
             >
               Preview →
             </button>
@@ -197,7 +197,7 @@ export function AddComponentModal({ onClose }: Props) {
           {step === 'preview' && (
             <button
               onClick={handleCreate}
-              className="px-5 py-1.5 rounded bg-green-600 hover:bg-green-500 text-white text-xs font-mono transition-colors"
+              className="px-5 py-2 rounded-lg bg-gradient-to-r from-[#d7f7ec] to-[#c2f0e4] text-[var(--text)] text-xs font-mono font-semibold shadow-[var(--shadow)]"
             >
               ✓ Add to Canvas
             </button>
@@ -236,7 +236,7 @@ function DefineStep({
             value={name}
             onChange={e => setName(e.target.value)}
             placeholder="e.g. NAND, XOR, MUX"
-            className="w-full bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-3 py-2 text-sm font-mono text-slate-100 outline-none transition-colors placeholder:text-slate-600"
+            className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-3 py-2 text-sm font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
           />
           {error && <p className="text-red-400 text-xs font-mono mt-1">{error}</p>}
         </div>
@@ -246,7 +246,7 @@ function DefineStep({
             value={description}
             onChange={e => setDescription(e.target.value)}
             placeholder="What does this gate do?"
-            className="w-full bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-3 py-2 text-sm font-mono text-slate-100 outline-none transition-colors placeholder:text-slate-600"
+            className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-3 py-2 text-sm font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
           />
         </div>
       </div>
@@ -257,7 +257,7 @@ function DefineStep({
           onChange={e => setGroup(e.target.value)}
           placeholder="e.g. Custom, ALU, Memory"
           list="group-options"
-          className="w-full bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-3 py-2 text-sm font-mono text-slate-100 outline-none transition-colors placeholder:text-slate-600"
+          className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-3 py-2 text-sm font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
         />
         <datalist id="group-options">
           <option value="Gates" />
@@ -314,13 +314,13 @@ function PinCountSection({
           <button
             onClick={() => setCount(count - 1)}
             disabled={count <= 1}
-            className="w-6 h-6 rounded bg-[#1e2a3a] hover:bg-[#2a3a4a] disabled:opacity-30 text-slate-300 text-sm flex items-center justify-center transition-colors"
+            className="w-7 h-7 rounded-lg bg-[var(--panel-soft)] hover:bg-[var(--panel)] disabled:opacity-30 text-[var(--text)] text-sm flex items-center justify-center transition-colors shadow-[var(--inset)]"
           >−</button>
           <span className="text-sm font-mono text-slate-200 w-4 text-center">{count}</span>
           <button
             onClick={() => setCount(count + 1)}
             disabled={count >= 8}
-            className="w-6 h-6 rounded bg-[#1e2a3a] hover:bg-[#2a3a4a] disabled:opacity-30 text-slate-300 text-sm flex items-center justify-center transition-colors"
+            className="w-7 h-7 rounded-lg bg-[var(--panel-soft)] hover:bg-[var(--panel)] disabled:opacity-30 text-[var(--text)] text-sm flex items-center justify-center transition-colors shadow-[var(--inset)]"
           >+</button>
         </div>
       </div>
@@ -335,7 +335,7 @@ function PinCountSection({
                 next[i] = e.target.value;
                 setNames(next);
               }}
-              className="flex-1 bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-2 py-1 text-xs font-mono text-slate-200 outline-none transition-colors"
+              className="flex-1 bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-2 py-1.5 text-xs font-mono text-[var(--text)] outline-none transition-colors shadow-inner"
             />
           </div>
         ))}
@@ -359,10 +359,10 @@ function ComponentDiagram({ name, inputNames, outputNames }: {
           <rect
             x={BODY_X} y={8} width={BODY_W} height={h - 16}
             rx={6} ry={6}
-            fill="#1a2235" stroke="#3b82f6" strokeWidth={1.5}
+            fill="#f5f0ff" stroke="#cfc2ff" strokeWidth={1.5}
           />
           <text x={BODY_X + BODY_W / 2} y={h / 2 + 4} textAnchor="middle"
-            fill="#e2e8f0" fontSize={11} fontFamily="monospace" fontWeight="600">
+            fill="#27223a" fontSize={11} fontFamily="monospace" fontWeight="600">
             {name.substring(0, 8)}
           </text>
 
@@ -373,11 +373,11 @@ function ComponentDiagram({ name, inputNames, outputNames }: {
             return (
               <g key={i}>
                 <line x1={BODY_X - 20} y1={y} x2={BODY_X} y2={y}
-                  stroke="#22c55e" strokeWidth={1.5} />
-                <circle cx={BODY_X - 20} cy={y} r={3} fill="#22c55e" />
-                <circle cx={BODY_X} cy={y} r={3.5} fill="#22c55e" />
+                  stroke="#47b49d" strokeWidth={1.5} />
+                <circle cx={BODY_X - 20} cy={y} r={3} fill="#47b49d" />
+                <circle cx={BODY_X} cy={y} r={3.5} fill="#47b49d" />
                 <text x={BODY_X - 24} y={y + 4} textAnchor="end"
-                  fill="#94a3b8" fontSize={9} fontFamily="monospace">
+                  fill="#7a7395" fontSize={9} fontFamily="monospace">
                   {pName}
                 </text>
               </g>
@@ -391,11 +391,11 @@ function ComponentDiagram({ name, inputNames, outputNames }: {
             return (
               <g key={i}>
                 <line x1={BODY_X + BODY_W} y1={y} x2={BODY_X + BODY_W + 20} y2={y}
-                  stroke="#22c55e" strokeWidth={1.5} />
-                <circle cx={BODY_X + BODY_W + 20} cy={y} r={3} fill="#22c55e" />
-                <circle cx={BODY_X + BODY_W} cy={y} r={3.5} fill="#22c55e" />
+                  stroke="#47b49d" strokeWidth={1.5} />
+                <circle cx={BODY_X + BODY_W + 20} cy={y} r={3} fill="#47b49d" />
+                <circle cx={BODY_X + BODY_W} cy={y} r={3.5} fill="#47b49d" />
                 <text x={BODY_X + BODY_W + 24} y={y + 4}
-                  fill="#94a3b8" fontSize={9} fontFamily="monospace">
+                  fill="#7a7395" fontSize={9} fontFamily="monospace">
                   {pName}
                 </text>
               </g>
@@ -427,14 +427,14 @@ function TruthTableStep({
           <thead>
             <tr>
               {inputNames.map(n => (
-                <th key={n} className="px-4 py-2 text-blue-400 font-semibold border border-[#1e2a3a] bg-[#0a0d12]">
+                <th key={n} className="px-4 py-2 text-[var(--accent)] font-semibold border border-[var(--border)] bg-[var(--panel-soft)]">
                   {n}
                 </th>
               ))}
               {/* Divider */}
-              <th className="w-px bg-[#1e2a3a] p-0" />
+              <th className="w-px bg-[var(--border)] p-0" />
               {outputNames.map(n => (
-                <th key={n} className="px-4 py-2 text-green-400 font-semibold border border-[#1e2a3a] bg-[#0a0d12]">
+                <th key={n} className="px-4 py-2 text-[var(--accent-2)] font-semibold border border-[var(--border)] bg-[var(--panel-soft)]">
                   {n}
                 </th>
               ))}
@@ -442,23 +442,23 @@ function TruthTableStep({
           </thead>
           <tbody>
             {truthTable.map((row, ri) => (
-              <tr key={ri} className="hover:bg-[#0f1520] group">
+              <tr key={ri} className="hover:bg-[var(--panel-soft)] group">
                 {row.inputs.map((val, ci) => (
-                  <td key={ci} className={`px-4 py-2 text-center border border-[#1e2a3a] select-none ${
-                    val ? 'text-blue-300' : 'text-slate-600'
+                  <td key={ci} className={`px-4 py-2 text-center border border-[var(--border)] select-none ${
+                    val ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
                   }`}>
                     {val}
                   </td>
                 ))}
-                <td className="w-px bg-[#1e2a3a] p-0" />
+                <td className="w-px bg-[var(--border)] p-0" />
                 {row.outputs.map((val, oi) => (
                   <td
                     key={oi}
                     onClick={() => onToggle(ri, oi)}
-                    className={`px-4 py-2 text-center border border-[#1e2a3a] cursor-pointer transition-colors select-none ${
+                    className={`px-4 py-2 text-center border border-[var(--border)] cursor-pointer transition-colors select-none ${
                       val
-                        ? 'text-green-400 bg-green-900/20 hover:bg-green-800/30'
-                        : 'text-slate-600 hover:bg-[#1e2a3a]'
+                        ? 'text-[var(--accent-2)] bg-[#e6f7f1] hover:bg-[#d7f1e8]'
+                        : 'text-[var(--muted)] hover:bg-[var(--panel-soft)]'
                     }`}
                   >
                     {val}

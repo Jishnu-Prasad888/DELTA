@@ -1,14 +1,22 @@
-/**
- * Toolbar.tsx
- * Placement: src/components/Toolbar.tsx
- *
- * Changes from original:
- *   • Export now saves a human-readable netlist (.circuit) instead of raw JSON.
- *   • Import accepts both the old internal format (.json) and the new netlist (.circuit / .json v2).
- *   • A second "Export JSON" option saves the full internal format for roundtripping.
- */
-
 import React, { useCallback, useState } from 'react';
+import {
+  Activity,
+  ChevronDown,
+  Code2,
+  Download,
+  Eraser,
+  FileJson,
+  Menu,
+  MoonStar,
+  Palette,
+  Redo2,
+  Sparkles,
+  SunMedium,
+  Trash2,
+  Undo2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useStore, WIRE_COLORS } from '../store';
 import { serializeGraph, deserializeGraph } from '../model/serialization';
 import { serializeNetlist, deserializeNetlist, isNetlistFormat } from '../model/netlist';
@@ -44,6 +52,9 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
   const theme        = useStore(s => s.theme);
   const tool         = useStore(s => s.interaction.tool);
   const hasSelection = selComps.size > 0 || selWires.size > 0;
+
+  const isDark    = theme === 'dark';
+  const nextTheme = isDark ? 'light' : 'dark';
 
   const [showFileMenu, setShowFileMenu] = useState(false);
   const [showCodeEditor, setShowCodeEditor] = useState(false);
@@ -119,82 +130,70 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
   const toolLabel =
     tool === 'wire' ? 'Wire' :
     tool === 'pan'  ? 'Pan'  : 'Select';
-  const toolColor =
-    tool === 'wire' ? 'text-green-400' :
-    tool === 'pan'  ? 'text-yellow-400' : 'text-blue-400';
 
   return (
-    <header className="flex items-center h-10 px-2 bg-[#0d1117] border-b border-[#1e2a3a] flex-shrink-0 gap-1 sm:gap-1.5 relative z-50">
+    <header className="clay-panel mx-3 mt-3 mb-2 flex items-center h-14 px-3 sm:px-4 gap-2 sm:gap-3 flex-shrink-0 relative z-50">
 
       {/* ── Hamburger (mobile only) ─────────────────────────────────────────── */}
       <button
         onClick={onToggleSidebar}
         title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-        className="md:hidden flex items-center justify-center w-7 h-7 rounded text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors flex-shrink-0"
+        className="md:hidden clay-button px-3 py-2 h-10 w-10 justify-center"
       >
-        <svg viewBox="0 0 16 12" className="w-4 h-3" fill="currentColor">
-          {sidebarOpen
-            ? <path d="M1 1L15 11M15 1L1 11" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/>
-            : <>
-                <rect y="0"  width="16" height="2" rx="1"/>
-                <rect y="5"  width="16" height="2" rx="1"/>
-                <rect y="10" width="16" height="2" rx="1"/>
-              </>
-          }
-        </svg>
+        {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
       </button>
 
       {/* ── Brand ─────────────────────────────────────────────────────────── */}
-      <span className="font-mono text-sm font-bold text-blue-400 tracking-tight select-none whitespace-nowrap flex-shrink-0">
+      <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--text)] select-none whitespace-nowrap flex-shrink-0">
         ◈ DELTA
       </span>
 
-      <div className="w-px h-5 bg-[#1e2a3a] flex-shrink-0" />
-
       {/* ── File actions (desktop) ────────────────────────────────────────── */}
-      <div className="hidden sm:flex gap-0.5 flex-shrink-0">
-        <ToolbarBtn onClick={handleLoadExample} label="Example" />
-        <ToolbarBtn onClick={handleImport}      label="Import"  />
+      <div className="hidden sm:flex gap-2 flex-shrink-0">
+        <ToolbarBtn onClick={handleLoadExample} label="Example" icon={<Sparkles size={16} />} />
+        <ToolbarBtn onClick={handleImport}      label="Import"  icon={<Upload size={16} />} />
 
-        {/* Export dropdown */}
         <ExportDropdown
           onExportNetlist={handleExport}
           onExportFull={handleExportFull}
         />
 
-        <ToolbarBtn onClick={resetGraph} label="Clear" danger />
+        <ToolbarBtn onClick={resetGraph} label="Clear" icon={<Trash2 size={16} />} danger />
       </div>
 
       {/* ── Mobile file menu ──────────────────────────────────────────────── */}
       <div className="relative sm:hidden flex-shrink-0">
         <ToolbarBtn
           onClick={() => setShowFileMenu(v => !v)}
-          label="File ▾"
+          label="File"
+          icon={<Palette size={16} />}
         />
         {showFileMenu && (
           <div
-            className="absolute top-full left-0 mt-1 z-50 bg-[#0d1117] border border-[#1e2a3a] rounded-lg shadow-xl py-1 min-w-[130px]"
+            className="absolute top-full left-0 mt-2 z-50 w-48 clay-panel p-1"
             onMouseLeave={() => setShowFileMenu(false)}
           >
             {[
-              { label: 'Example',       fn: handleLoadExample },
-              { label: 'Import',        fn: handleImport },
-              { label: 'Export',        fn: handleExport },
-              { label: 'Export (Full)', fn: handleExportFull },
-            ].map(({ label, fn }) => (
+              { label: 'Example',       fn: handleLoadExample, icon: <Sparkles size={14} /> },
+              { label: 'Import',        fn: handleImport, icon: <Upload size={14} /> },
+              { label: 'Export',        fn: handleExport, icon: <Download size={14} /> },
+              { label: 'Export (Full)', fn: handleExportFull, icon: <FileJson size={14} /> },
+            ].map(({ label, fn, icon }) => (
               <button
                 key={label}
                 onClick={fn}
-                className="w-full text-left px-3 py-1.5 text-[11px] font-mono text-slate-400 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors"
+                className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-medium text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors"
               >
+                {icon}
                 {label}
               </button>
             ))}
-            <div className="border-t border-[#1e2a3a] mt-1 pt-1">
+            <div className="border-t border-[var(--border)] mt-1 pt-1">
               <button
                 onClick={() => { resetGraph(); setShowFileMenu(false); }}
-                className="w-full text-left px-3 py-1.5 text-[11px] font-mono text-red-500 hover:bg-red-900/30 hover:text-red-300 transition-colors"
+                className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold text-[var(--danger)] hover:bg-[#ffe6ec] transition-colors"
               >
+                <Trash2 size={14} />
                 Clear
               </button>
             </div>
@@ -202,77 +201,79 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
         )}
       </div>
 
-      <div className="w-px h-5 bg-[#1e2a3a] flex-shrink-0" />
-
       {/* ── Edit actions ───────────────────────────────────────────────────── */}
-      <div className="flex gap-0.5 flex-shrink-0">
-        <ToolbarBtn onClick={undo}           label="↩"        title="Undo"   disabled={!canUndo} />
-        <ToolbarBtn onClick={redo}           label="↪"        title="Redo"   disabled={!canRedo} />
-        <ToolbarBtn onClick={removeSelected} label="⌫"        title="Delete" danger disabled={!hasSelection} />
+      <div className="flex gap-1 flex-shrink-0">
+        <ToolbarBtn onClick={undo}           label="Undo"   icon={<Undo2 size={15} />} title="Undo"   disabled={!canUndo} compact />
+        <ToolbarBtn onClick={redo}           label="Redo"   icon={<Redo2 size={15} />} title="Redo"   disabled={!canRedo} compact />
+        <ToolbarBtn onClick={removeSelected} label="Delete" icon={<Eraser size={15} />} title="Delete" danger disabled={!hasSelection} compact />
       </div>
 
-      <div className="w-px h-5 bg-[#1e2a3a] flex-shrink-0" />
-
-      {/* ── Code Editor ────────────────────────────────────────────────────── */}
-      <ToolbarBtn onClick={() => setShowCodeEditor(true)} label="</>" title="Code Editor" />
+      {/* ── Code Editor ─────────────────────────────────────────────────────- */}
+      <ToolbarBtn onClick={() => setShowCodeEditor(true)} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact />
 
       {/* ── Wire colour picker ─────────────────────────────────────────────── */}
-      <div className="hidden sm:flex items-center gap-1 flex-shrink-0">
-        <div className="w-px h-5 bg-[#1e2a3a] flex-shrink-0" />
-        <span className="text-[10px] font-mono text-slate-600 select-none">Wire</span>
-        <span className="w-3 h-3 rounded-full border border-white/20 flex-shrink-0" style={{ background: wireColor }} />
-        {WIRE_COLORS.map(({ hex, label }) => {
-          const active = wireColor === hex;
-          return (
-            <button
-              key={hex}
-              title={label}
-              onClick={() => setWireColor(hex)}
-              style={{ background: hex }}
-              className={`w-3.5 h-3.5 rounded-full transition-all duration-150 border-2 flex-shrink-0 ${
-                active ? 'border-white scale-125 shadow-md' : 'border-transparent opacity-50 hover:opacity-100 hover:scale-110'
-              }`}
-            />
-          );
-        })}
+      <div className="hidden sm:flex items-center gap-2 flex-shrink-0 ml-1">
+        <div className="clay-chip">
+          <span className="text-[11px] text-[var(--muted)]">Wire</span>
+          <span className="w-3 h-3 rounded-full border border-[var(--border)]" style={{ background: wireColor }} />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {WIRE_COLORS.map(({ hex, label }) => {
+            const active = wireColor === hex;
+            return (
+              <button
+                key={hex}
+                title={label}
+                onClick={() => setWireColor(hex)}
+                style={{ background: hex, boxShadow: active ? '0 8px 18px rgba(0,0,0,0.12), inset 0 1px 0 #fff' : 'var(--inset)' }}
+                className={`w-4 h-4 rounded-full transition-all duration-150 border border-[var(--border)] flex-shrink-0 ${
+                  active ? 'scale-110 ring-2 ring-[var(--border-strong)]' : 'opacity-70 hover:opacity-100 hover:scale-110'
+                }`}
+              />
+            );
+          })}
+        </div>
       </div>
 
       {/* ── Active tool badge ──────────────────────────────────────────────── */}
-      <div className="hidden sm:flex items-center gap-1 bg-[#0a0d12] border border-[#1e2a3a] rounded px-2 py-0.5 flex-shrink-0">
-        <span className={`text-[10px] font-mono font-semibold ${toolColor}`}>{toolLabel}</span>
+      <div className="hidden sm:flex items-center">
+        <div className="clay-chip text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+          {toolLabel}
+        </div>
       </div>
 
-      {/* ── Selection badge ────────────────────────────────────────────────── */}
+      {/* ── Selection badge ─────────────────────────────────────────────────- */}
       {hasSelection && (
-        <div className="hidden sm:flex items-center bg-amber-900/20 border border-amber-500/30 rounded px-2 py-0.5 flex-shrink-0">
-          <span className="text-[10px] font-mono text-amber-400">
+        <div className="hidden sm:flex items-center">
+          <div className="clay-chip text-[11px] font-semibold" style={{ color: 'var(--amber)' }}>
             {selComps.size > 0 ? `${selComps.size}c` : ''}{selComps.size > 0 && selWires.size > 0 ? '+' : ''}{selWires.size > 0 ? `${selWires.size}w` : ''} sel
-          </span>
+          </div>
         </div>
       )}
 
-      {/* ── Theme toggle ───────────────────────────────────────────────────── */}
+      {/* ── Theme toggle ─────────────────────────────────────────────────---- */}
       <div className="hidden sm:flex items-center flex-shrink-0 ml-1 mr-1">
         <button
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          className="p-1 rounded text-[12px] text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors"
+          onClick={() => setTheme(nextTheme)}
+          title={`Switch to ${nextTheme} mode`}
+          aria-pressed={isDark}
+          className="clay-button px-3 py-2 h-10"
         >
-          {theme === 'dark' ? '☀️' : '🌙'}
+          {isDark ? <MoonStar size={16} /> : <SunMedium size={16} />}
+          <span className="hidden xl:inline text-[11px] font-semibold">{isDark ? 'Dark' : 'Light'}</span>
         </button>
       </div>
 
-      {/* ── Sim controls ───────────────────────────────────────────────────── */}
+      {/* ── Sim controls ─────────────────────────────────────────────────---- */}
       <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} />
 
-      {/* ── Stats ─────────────────────────────────────────────────────────── */}
-      <div className="ml-auto hidden lg:flex gap-3 text-[10px] font-mono text-slate-600 select-none flex-shrink-0">
-        <span><span className="text-slate-400">{compCount}</span> comp</span>
-        <span><span className="text-slate-400">{wireCount}</span> wires</span>
-        <span><span className="text-slate-400">{netCount}</span> nets</span>
+      {/* ── Stats ─────────────────────────────────────────────────---------- */}
+      <div className="ml-auto hidden lg:flex items-center gap-2 text-[11px] font-semibold text-[var(--muted)] select-none flex-shrink-0">
+        <div className="clay-chip"><Activity size={14} /> {compCount} comp</div>
+        <div className="clay-chip"><Activity size={14} /> {wireCount} wires</div>
+        <div className="clay-chip"><Activity size={14} /> {netCount} nets</div>
       </div>
 
-      {/* ── Code Editor Modal ──────────────────────────────────────────────── */}
       <CodeEditorModal isOpen={showCodeEditor} onClose={() => setShowCodeEditor(false)} />
     </header>
   );
@@ -291,36 +292,31 @@ function ExportDropdown({
 
   return (
     <div className="relative">
-      <button
+      <ToolbarBtn
         onClick={() => setOpen(v => !v)}
-        className="px-2 py-1 rounded text-[10px] font-mono transition-colors whitespace-nowrap text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200"
-      >
-        Export ▾
-      </button>
+        label="Export"
+        icon={<Download size={16} />}
+      />
       {open && (
         <div
-          className="absolute top-full left-0 mt-1 z-50 bg-[#0d1117] border border-[#1e2a3a] rounded-lg shadow-xl py-1 min-w-[150px]"
+          className="absolute top-full left-0 mt-2 z-50 w-56 clay-panel p-2"
           onMouseLeave={() => setOpen(false)}
         >
           <button
             onClick={() => { onExportNetlist(); setOpen(false); }}
-            className="w-full text-left px-3 py-1.5 text-[11px] font-mono text-slate-400 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors"
+            className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors"
           >
-            Netlist (.circuit)
+            <Download size={14} /> Netlist (.circuit)
           </button>
-          <div className="px-3 pb-1 text-[9px] font-mono text-slate-600 leading-tight">
-            Human-readable — share &amp; hand-edit
-          </div>
-          <div className="border-t border-[#1e2a3a]" />
+          <div className="px-3 pb-2 text-[11px] text-[var(--muted)]">Human readable — share & edit</div>
+          <div className="border-t border-[var(--border)] my-1" />
           <button
             onClick={() => { onExportFull(); setOpen(false); }}
-            className="w-full text-left px-3 py-1.5 text-[11px] font-mono text-slate-400 hover:bg-[#1e2a3a] hover:text-slate-200 transition-colors"
+            className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors"
           >
-            Full JSON (.json)
+            <FileJson size={14} /> Full JSON (.json)
           </button>
-          <div className="px-3 pb-1 text-[9px] font-mono text-slate-600 leading-tight">
-            Preserves exact positions
-          </div>
+          <div className="px-3 pb-1 text-[11px] text-[var(--muted)]">Preserves exact positions</div>
         </div>
       )}
     </div>
@@ -330,23 +326,24 @@ function ExportDropdown({
 // ─── Toolbar button ───────────────────────────────────────────────────────────
 
 function ToolbarBtn({
-  onClick, label, danger, disabled, title,
+  onClick, label, icon, danger, disabled, title, compact,
 }: {
-  onClick: () => void; label: string;
-  danger?: boolean; disabled?: boolean; title?: string;
+  onClick: () => void; label: string; icon?: React.ReactNode;
+  danger?: boolean; disabled?: boolean; title?: string; compact?: boolean;
 }) {
+  const dangerStyle = danger ? 'text-[var(--danger)]' : '';
+  const sizing = compact ? 'h-10 px-3 py-2 text-[12px]' : 'h-10 px-3 sm:px-4 text-[12px]';
+
   return (
     <button
       onClick={onClick}
       disabled={disabled}
       title={title ?? label}
-      className={`px-2 py-1 rounded text-[10px] font-mono transition-colors whitespace-nowrap disabled:opacity-25 disabled:cursor-not-allowed ${
-        danger
-          ? 'text-red-500 hover:bg-red-900/30 hover:text-red-300 disabled:hover:bg-transparent'
-          : 'text-slate-500 hover:bg-[#1e2a3a] hover:text-slate-200 disabled:hover:bg-transparent'
-      }`}
+      className={`clay-button whitespace-nowrap font-semibold ${sizing} ${dangerStyle} ${disabled ? 'opacity-45 cursor-not-allowed' : ''}`}
     >
-      {label}
+      {icon}
+      <span className="hidden sm:inline">{label}</span>
+      <span className="sm:hidden">{label}</span>
     </button>
   );
 }

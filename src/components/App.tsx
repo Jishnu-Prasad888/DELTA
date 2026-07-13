@@ -52,8 +52,14 @@ export function App() {
 
   const theme = useStore(s => s.theme);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('theme-light', 'theme-dark');
+    root.classList.add(`theme-${theme}`);
+  }, [theme]);
+
   return (
-    <div className={`flex flex-col h-screen w-screen overflow-hidden bg-[#0d0f14] text-slate-200 font-mono ${theme === 'light' ? 'light-mode' : ''}`}>
+    <div className={`flex flex-col h-screen w-screen overflow-hidden text-[var(--text)] font-ui theme-${theme}`}>
       {/* Pass panelMode state down into Toolbar via the dedicated export */}
       <Toolbar
         panelMode={panelMode}
@@ -94,7 +100,7 @@ export function App() {
           {panelMode === 'split' && (
             <div
               onMouseDown={onDragStart}
-              className="h-1.5 bg-[#1e2a3a] hover:bg-blue-600/40 cursor-row-resize flex-shrink-0 transition-colors"
+              className="h-2 bg-gradient-to-r from-[#d9cef7] via-[#f7f1ff] to-[#c8f1e4] cursor-row-resize flex-shrink-0 transition-all shadow-[0_6px_18px_rgba(80,60,140,0.18)_inset,0_1px_0_rgba(255,255,255,0.8)]"
               title="Drag to resize timing panel"
             />
           )}

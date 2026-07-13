@@ -13,7 +13,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const renderer = new CircuitRenderer(canvas);
+    const renderer = new CircuitRenderer(canvas, useStore.getState().theme);
     rendererRef.current = renderer;
     renderer.resize();
     renderer.markAllDirty();
@@ -66,6 +66,10 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 
       if (state.wireColor !== prev.wireColor) {
         renderer.setWireColor(state.wireColor);
+      }
+
+      if (state.theme !== prev.theme) {
+        renderer.setTheme(state.theme);
       }
     });
 

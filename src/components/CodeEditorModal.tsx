@@ -537,7 +537,7 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
   const [errorPanelOpen, setErrorPanelOpen] = useState(false);
 
   // Theme
-  const [activeTheme, setActiveTheme] = useState<ThemeId>("circuit-dark");
+  const [activeTheme, setActiveTheme] = useState<ThemeId>("soft-light");
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [monacoReady, setMonacoReady] = useState(false);
 

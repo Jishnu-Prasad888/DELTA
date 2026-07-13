@@ -161,35 +161,35 @@ export function Sidebar({ onClose }: SidebarProps) {
     <>
       <aside 
         style={{ width: sidebarWidth }}
-        className="flex flex-col h-full bg-[#0d1117] border-r border-[#1e2a3a] flex-shrink-0 select-none overflow-y-auto relative"
+        className="flex flex-col h-full bg-transparent flex-shrink-0 select-none overflow-y-auto relative p-2 md:p-3 gap-2"
       >
         <div
           onMouseDown={onDragStart}
-          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-600/40 z-10 transition-colors hidden md:block"
+          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#cfc2ff] z-10 transition-colors hidden md:block"
         />
 
         {/* ── Mobile close button ───────────────────────────────────────────── */}
-        <div className="md:hidden flex items-center justify-between px-3 py-2 border-b border-[#1e2a3a]">
-          <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Panel</span>
+        <div className="md:hidden flex items-center justify-between px-3 py-2 clay-panel">
+          <span className="text-[10px] font-mono text-[var(--muted)] uppercase tracking-widest">Panel</span>
           <button
             onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center rounded text-slate-500 hover:text-slate-200 hover:bg-[#1e2a3a] transition-colors"
+            className="w-7 h-7 flex items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--panel-soft)] transition-colors"
           >
             ×
           </button>
         </div>
 
         {/* ── Tool buttons ─────────────────────────────────────────────────── */}
-        <div className="p-3 border-b border-[#1e2a3a]">
+        <div className="clay-panel p-3">
           <button
             onClick={() => setExpandTools(v => !v)}
-            className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest mb-2 transition-colors"
+            className="flex w-full items-center justify-between text-[10px] font-mono text-[var(--muted)] hover:text-[var(--text)] uppercase tracking-widest mb-2 transition-colors"
           >
             <span>Tools</span>
-            <span>{expandTools ? '▾' : '▸'}</span>
+            <span className="text-[var(--text)]">{expandTools ? '▾' : '▸'}</span>
           </button>
           {expandTools && (
-            <div className="flex gap-1">
+            <div className="flex gap-2">
               {([
                 { id: 'select', label: '↖ Select', key: 'V' },
                 { id: 'wire',   label: '⌇ Wire',   key: 'W' },
@@ -199,10 +199,10 @@ export function Sidebar({ onClose }: SidebarProps) {
                   key={tool.id}
                   title={`${tool.id} (${tool.key})`}
                   onClick={() => handleToolClick(tool.id)}
-                  className={`flex-1 py-1.5 rounded text-[10px] font-mono capitalize transition-all ${
+                  className={`flex-1 py-2 rounded-xl text-[11px] font-mono capitalize transition-all border ${
                     activeTool === tool.id
-                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30'
-                      : 'bg-[#0a0d12] text-slate-500 hover:text-slate-200 hover:bg-[#1e2a3a]'
+                      ? 'bg-[var(--panel)] text-[var(--text)] border-[var(--border)] shadow-[var(--shadow)]'
+                      : 'bg-[var(--panel-soft)] text-[var(--muted)] border-transparent hover:text-[var(--text)] hover:shadow-[var(--shadow)]'
                   }`}
                 >
                   {tool.label}
@@ -213,13 +213,13 @@ export function Sidebar({ onClose }: SidebarProps) {
         </div>
 
         {/* ── Search Bar ─────────────────────────────────────────────────── */}
-        <div className="p-3 border-b border-[#1e2a3a]">
+        <div className="clay-panel p-3">
           <input
             type="text"
             placeholder="Search components..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full bg-[#0a0d12] border border-[#1e2a3a] focus:border-blue-500 rounded px-3 py-1.5 text-[11px] font-mono text-slate-200 outline-none transition-colors placeholder:text-slate-600"
+            className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-3 py-2 text-[12px] font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
           />
         </div>
 
@@ -232,11 +232,11 @@ export function Sidebar({ onClose }: SidebarProps) {
             const isBuiltinGroup = GROUP_ORDER.includes(g);
 
             return (
-              <div key={g} className="p-3 border-b border-[#1e2a3a]">
+              <div key={g} className="clay-panel p-3">
                 <div className="flex items-center justify-between mb-2">
                   <button
                     onClick={() => toggleGroup(g)}
-                    className="flex flex-1 items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest transition-colors"
+                    className="flex flex-1 items-center justify-between text-[10px] font-mono text-[var(--muted)] hover:text-[var(--text)] uppercase tracking-widest transition-colors"
                   >
                     <span>{g} ({items.length})</span>
                     <span>{isExpanded ? '▾' : '▸'}</span>
@@ -245,7 +245,7 @@ export function Sidebar({ onClose }: SidebarProps) {
                     <button
                       onClick={e => handleDeleteGroup(g, e)}
                       title="Delete this entire group"
-                      className="ml-2 text-slate-600 hover:text-red-400 font-mono text-[10px]"
+                      className="ml-2 text-[var(--muted)] hover:text-[var(--danger)] font-mono text-[10px]"
                     >
                       DEL
                     </button>
@@ -253,7 +253,7 @@ export function Sidebar({ onClose }: SidebarProps) {
                 </div>
 
                 {isExpanded && (
-                  <div className="grid grid-cols-2 gap-1.5">
+                   <div className="grid grid-cols-2 gap-2">
                     {items.map(item => (
                       <PaletteCard
                         key={item.kind}
@@ -282,27 +282,27 @@ export function Sidebar({ onClose }: SidebarProps) {
         </div>
 
         {/* Add component button (Anchored at the bottom above shortcuts) */}
-        <div className="p-3 border-t border-[#1e2a3a] bg-[#0d1117] sticky bottom-0 z-10">
+        <div className="sticky bottom-2 z-10">
           <button
             onClick={() => setShowAddModal(true)}
-            className="w-full py-2 rounded border border-dashed border-[#2a3a4a] hover:border-blue-500/50 hover:bg-blue-950/20 text-[10px] font-mono text-slate-600 hover:text-blue-400 transition-all flex items-center justify-center gap-1.5"
+            className="w-full py-3 rounded-xl border border-dashed border-[var(--border)] bg-[var(--panel)] hover:border-[var(--accent)] hover:bg-[var(--panel-soft)] text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--text)] transition-all flex items-center justify-center gap-2 shadow-[var(--shadow)]"
           >
-            <span className="text-sm leading-none">+</span>
+            <span className="text-base leading-none">+</span>
             <span>New Component</span>
           </button>
         </div>
 
         {/* ── Keyboard shortcuts (hidden on very small heights) ─────────────── */}
-        <div className="p-3 border-t border-[#1e2a3a] hidden sm:block">
+        <div className="clay-panel p-3 hidden sm:block">
           <button
             onClick={() => setExpandShortcuts(v => !v)}
-            className="flex w-full items-center justify-between text-[10px] font-mono text-slate-600 hover:text-slate-400 uppercase tracking-widest mb-2 transition-colors"
+            className="flex w-full items-center justify-between text-[10px] font-mono text-[var(--muted)] hover:text-[var(--text)] uppercase tracking-widest mb-2 transition-colors"
           >
             <span>Shortcuts</span>
             <span>{expandShortcuts ? '▾' : '▸'}</span>
           </button>
           {expandShortcuts && (
-            <div className="space-y-1 text-[10px] font-mono text-slate-600">
+            <div className="space-y-1 text-[10px] font-mono text-[var(--muted)]">
               {[
                 ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
                 ['Delete', 'Del'], ['Cancel / Esc', 'Esc'],
@@ -311,7 +311,7 @@ export function Sidebar({ onClose }: SidebarProps) {
               ].map(([action, key]) => (
                 <div key={action} className="flex justify-between items-center">
                   <span>{action}</span>
-                  <kbd className="bg-[#0a0d12] px-1.5 py-0.5 rounded border border-[#1e2a3a] text-slate-500">
+                  <kbd className="bg-[var(--panel-soft)] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--text)] shadow-inner">
                     {key}
                   </kbd>
                 </div>
@@ -342,12 +342,12 @@ function PaletteCard({ item, onDragStart, onClick, onDelete }: PaletteCardProps)
         onDragStart={e => onDragStart(e, item.kind)}
         onClick={onClick}
         title={`${item.label} — drag to canvas or click to place`}
-        className="w-full flex flex-col items-center gap-1 p-2 rounded bg-[#0a0d12] hover:bg-[#1e2a3a] border border-[#1e2a3a] hover:border-blue-500/40 transition-all group cursor-grab active:cursor-grabbing"
+        className="w-full flex flex-col items-center gap-2 p-3 rounded-2xl bg-[var(--panel)] hover:bg-[var(--panel-soft)] border border-[var(--border)] hover:border-[var(--accent)] transition-all group cursor-grab active:cursor-grabbing shadow-[var(--shadow)]"
       >
-        <div className="w-8 h-8 flex items-center justify-center text-blue-400 group-hover:scale-110 transition-transform">
+        <div className="w-10 h-10 flex items-center justify-center text-[var(--accent)] group-hover:scale-110 transition-transform">
           {item.icon}
         </div>
-        <span className="text-[9px] font-mono text-slate-500 group-hover:text-slate-200 truncate w-full text-center">
+        <span className="text-[11px] font-mono text-[var(--muted)] group-hover:text-[var(--text)] truncate w-full text-center">
           {item.label}
         </span>
       </button>
@@ -355,7 +355,7 @@ function PaletteCard({ item, onDragStart, onClick, onDelete }: PaletteCardProps)
         <button
           onClick={onDelete}
           title="Delete component"
-          className="absolute -top-1 -right-1 w-4 h-4 bg-red-900/80 hover:bg-red-600 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover/card:opacity-100 transition-opacity"
+          className="absolute -top-1 -right-1 w-5 h-5 bg-[var(--danger)] hover:opacity-80 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover/card:opacity-100 transition-opacity shadow-lg"
         >
           ×
         </button>
