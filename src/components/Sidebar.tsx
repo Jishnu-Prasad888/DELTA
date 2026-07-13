@@ -215,7 +215,7 @@ export function Sidebar({ onClose }: SidebarProps) {
                   key={tool.id}
                   title={`${tool.id} (${tool.key})`}
                   onClick={() => handleToolClick(tool.id)}
-                  className={`flex-1 py-2 rounded-xl text-[11px] font-mono capitalize transition-all border ${
+                  className={`flex-1 min-w-0 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-[11px] leading-tight font-mono capitalize transition-all border ${
                     activeTool === tool.id
                       ? 'bg-[var(--panel)] text-[var(--text)] border-[var(--border)] shadow-[var(--shadow)]'
                       : 'bg-[var(--panel-soft)] text-[var(--muted)] border-transparent hover:text-[var(--text)] hover:shadow-[var(--shadow)]'
