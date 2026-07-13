@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import Editor, { type Monaco } from "@monaco-editor/react";
 import { useStore } from "../store";
 import { serializeNetlist, deserializeNetlist } from "../model/netlist";
@@ -698,6 +699,10 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
 
   if (!isOpen) return null;
 
+  // Render outside parent stacking contexts to avoid clipping from transforms/filters
+  const portalTarget = typeof document !== "undefined" ? document.body : null;
+  if (!portalTarget) return null;
+
   // ── Derived theme styles ─────────────────────────────────────────────────
   const s = {
     overlay: { background: "rgba(0,0,0,0.65)", backdropFilter: "blur(4px)" },
@@ -756,22 +761,23 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
           ? "Failed"
           : "Save";
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
+      className="fixed inset-0 z-50 flex items-center justify-center px-3 py-4 overflow-auto"
       style={s.overlay}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div
-        className="flex flex-col rounded-xl shadow-2xl overflow-hidden"
+        className="flex flex-col rounded-xl shadow-2xl overflow-hidden min-h-0"
         style={{
           ...s.modal,
-          width: "82%",
-          height: "84%",
-          minWidth: 480,
-          minHeight: 340,
+          width: "min(1100px, calc(100vw - 24px))",
+          height: "min(860px, calc(100vh - 24px))",
+          maxHeight: "calc(100vh - 24px)",
+          minWidth: 360,
+          minHeight: 320,
         }}
       >
         {/* ── Header ─────────────────────────────────────────────────────── */}
@@ -879,7 +885,7 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
 
         {/* ── Editor ─────────────────────────────────────────────────────── */}
         <div
-          className="flex-1 overflow-hidden"
+          className="flex-1 min-h-0 overflow-hidden"
           style={{ background: theme.bg }}
         >
           <Editor
@@ -977,6 +983,7 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    portalTarget,
   );
 }
