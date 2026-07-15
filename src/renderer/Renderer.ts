@@ -641,14 +641,19 @@ export class CircuitRenderer {
 
   markAllDirty(): void { this.dirtyAll = true; }
 
-  resize(): void {
+  resize(width?: number, height?: number): void {
     const view   = this.app.view as HTMLCanvasElement;
     const parent = view.parentElement!;
-    const w = parent.clientWidth;
-    const h = parent.clientHeight;
+    const w = width  ?? parent.clientWidth;
+    const h = height ?? parent.clientHeight;
     if (w > 0 && h > 0) {
       this.app.renderer.resize(w, h);
-      this.dirtyGrid = true;
+      this.dirtyAll     = true;
+      this.dirtyGrid    = true;
+      this.dirtyOverlay = true;
+      // Force an immediate redraw to avoid a cleared frame during live resizes
+      this.renderFrame();
+      this.app.renderer.render(this.app.stage);
     }
   }
 
