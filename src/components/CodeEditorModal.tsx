@@ -304,6 +304,21 @@ const PaletteIcon = () => (
     <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
   </svg>
 );
+const SettingsIcon = () => (
+  <svg
+    width="13"
+    height="13"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+  </svg>
+);
 const CheckIcon = () => (
   <svg
     width="11"
@@ -545,10 +560,13 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
   const [activeTheme, setActiveTheme] = useState<ThemeId>("soft-light");
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [monacoReady, setMonacoReady] = useState(false);
+  const [wrap, setWrap] = useState<"on" | "off">("on");
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
@@ -576,7 +594,19 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
     }
   }, [isOpen]);
 
-  // ── Close theme menu on outside click ────────────────────────────────────
+  // ── Settings persistence ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = localStorage.getItem("delta-code-wordwrap");
+    if (saved === "off") setWrap("off");
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    localStorage.setItem("delta-code-wordwrap", wrap);
+  }, [wrap]);
+
+  // ── Close menus on outside click ─────────────────────────────────────────
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (
@@ -584,6 +614,12 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
         !themeMenuRef.current.contains(e.target as Node)
       ) {
         setThemeMenuOpen(false);
+      }
+      if (
+        settingsMenuRef.current &&
+        !settingsMenuRef.current.contains(e.target as Node)
+      ) {
+        setSettingsOpen(false);
       }
     };
     document.addEventListener("mousedown", handler);
@@ -879,30 +915,39 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
 
             <div className="w-px h-4 mx-1.5" style={s.divider} />
 
-            {/* Theme picker */}
-            <div className="relative" ref={themeMenuRef}>
+            {/* Editor settings (includes word wrap + theme) */}
+            <div className="relative" ref={settingsMenuRef}>
               <button
-                onClick={() => setThemeMenuOpen((v) => !v)}
-                title="Switch theme"
-                className="flex items-center gap-1.5 px-2 h-7 rounded text-xs font-mono transition-opacity hover:opacity-70"
+                onClick={() => setSettingsOpen(v => !v)}
+                title="Editor settings"
+                className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
                 style={s.btnIcon}
               >
-                <PaletteIcon />
-                <span className="hidden sm:inline" style={s.textMuted}>
-                  {theme.label}
-                </span>
+                <SettingsIcon />
               </button>
-              {themeMenuOpen && (
+              {settingsOpen && (
                 <div
-                  className="absolute top-full left-0 mt-1.5 z-20 rounded-lg overflow-hidden shadow-xl py-1 min-w-[148px]"
+                  className="absolute top-full right-0 mt-1.5 z-30 rounded-lg overflow-hidden shadow-xl py-1 min-w-[200px]"
                   style={s.themeMenu}
                 >
+                  <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Editor</div>
+                  <button
+                    onClick={() => setWrap(w => w === "on" ? "off" : "on")}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-xs font-mono transition-opacity hover:opacity-80"
+                    style={s.text}
+                  >
+                    <span>Word wrap</span>
+                    <span className="text-[10px] font-semibold" style={s.textMuted}>
+                      {wrap === "on" ? "On" : "Off"}
+                    </span>
+                  </button>
+                  <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Theme</div>
                   {THEMES.map((t) => (
                     <button
                       key={t.id}
                       onClick={() => {
                         setActiveTheme(t.id);
-                        setThemeMenuOpen(false);
+                        setSettingsOpen(false);
                       }}
                       className="w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-xs font-mono transition-opacity hover:opacity-80"
                       style={s.themeItem(t.id)}
@@ -943,7 +988,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
               scrollBeyondLastLine: false,
               automaticLayout: true,
               tabSize: 2,
-              wordWrap: "on",
+              wordWrap: wrap,
               padding: { top: 12, bottom: 12 },
               renderLineHighlight: "gutter",
               cursorBlinking: "smooth",
