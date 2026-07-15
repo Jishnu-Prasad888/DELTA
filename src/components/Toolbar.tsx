@@ -27,12 +27,14 @@ import { AddComponentModal } from './AddComponentModal';
 interface Props {
   panelMode:       PanelMode;
   setPanelMode:    (m: PanelMode) => void;
+  panelTab:        'timing' | 'inputs';
+  setPanelTab:     (t: 'timing' | 'inputs') => void;
   sidebarOpen:     boolean;
   onToggleSidebar: () => void;
   onOpenCodeModal: () => void;
 }
 
-export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar, onOpenCodeModal }: Props) {
+export function Toolbar({ panelMode, setPanelMode, panelTab, setPanelTab, sidebarOpen, onToggleSidebar, onOpenCodeModal }: Props) {
   const { resetGraph, loadGraph, removeSelected, undo, redo, setWireColor, setTheme } = useStore(s => ({
     resetGraph:     s.resetGraph,
     loadGraph:      s.loadGraph,
@@ -263,7 +265,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
       )}
 
       {/* ── Sim controls ─────────────────────────────────────────────────---- */}
-      <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} />
+      <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} panelTab={panelTab} setPanelTab={setPanelTab} />
 
       {showAddComponent && (
         <AddComponentModal onClose={() => setShowAddComponent(false)} />

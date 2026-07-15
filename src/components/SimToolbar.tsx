@@ -11,14 +11,16 @@ import { createPortal } from 'react-dom';
 import { Play, Square, StepForward, RefreshCcw, Zap, Waves, ToggleLeft, ChevronDown, Clock3 } from 'lucide-react';
 import { useSimStore } from '../store/simStore';
 import { useStore } from '../store';
-import type { PanelMode } from './TimingDiagram';
+import type { PanelMode, PanelTab } from './TimingDiagram';
 
 interface Props {
   panelMode:    PanelMode;
   setPanelMode: (m: PanelMode) => void;
+  panelTab:     PanelTab;
+  setPanelTab:  (t: PanelTab) => void;
 }
 
-export function SimToolbar({ panelMode, setPanelMode }: Props) {
+export function SimToolbar({ panelMode, setPanelMode, panelTab, setPanelTab }: Props) {
   const {
     running, tick, clockHz, clockState,
     start, stop, step, reset,
@@ -43,6 +45,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
 
   // Get INPUT components for manual toggle
   const inputComponents = Object.values(graph.components).filter(c => c.kind === 'INPUT');
+
 
   const [showClockMenu, setShowClockMenu] = useState(false);
   const [showInputs, setShowInputs]       = useState(false);
@@ -190,6 +193,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
                 inputComponents={inputComponents}
                 graph={graph}
                 anchorRef={inputsAnchorRef}
+                onSplit={() => { setShowInputs(false); setPanelTab('inputs'); setPanelMode('split'); }}
                 onClose={() => setShowInputs(false)}
               />
             )}
@@ -277,11 +281,12 @@ function ClockMenu({
 
 // ─── Input toggles menu ───────────────────────────────────────────────────────
 function InputsMenu({
-  inputComponents, graph, anchorRef, onClose,
+  inputComponents, graph, anchorRef, onSplit, onClose,
 }: {
   inputComponents: any[];
   graph: any;
   anchorRef: React.RefObject<HTMLDivElement>;
+  onSplit: () => void;
   onClose: () => void;
 }) {
   const { inputOverrides, setInput } = useSimStore(s => ({
@@ -334,6 +339,14 @@ function InputsMenu({
       style={{ top: pos.top, left: pos.left, visibility: posReady ? 'visible' : 'hidden' }}
     >
       <p className="text-[11px] font-mono text-[var(--muted)] uppercase tracking-widest mb-2">Manual Inputs</p>
+      <div className="flex items-center justify-between mb-2">
+        <button
+          onClick={onSplit}
+          className="clay-button h-8 px-2 py-1 text-[11px] font-mono"
+        >
+          Open in split
+        </button>
+      </div>
       <div className="space-y-1.5">
         {inputComponents.map(comp => {
           const def = { inputs: [], outputs: [{ name: 'Q', offsetX: 2, offsetY: 1 }] };

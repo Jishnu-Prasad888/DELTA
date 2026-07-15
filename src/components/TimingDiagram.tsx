@@ -17,6 +17,7 @@ import React, {
 } from "react";
 
 import { useSimStore } from "../store/simStore";
+import { useStore } from "../store";
 import type { SignalTrace } from "../bridge/wasm";
 
 // SigVal as used by WASM: 0=LOW, 1=HIGH, 2=UNKNOWN
@@ -41,15 +42,24 @@ const SIG_COLOR: Record<string, string> = {
 const SIG_X = "#c9c0e6";
 
 export type PanelMode = "split" | "modal" | "collapsed";
+export type PanelTab = 'timing' | 'inputs';
 
 interface Props {
   mode: PanelMode;
+  panelTab: PanelTab;
+  setPanelTab: (t: PanelTab) => void;
   onClose: () => void;
 }
 
-export function TimingDiagram({ mode, onClose }: Props) {
+export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
   const traces = useSimStore((s) => s.traces) as SignalTrace[];
   const tick = useSimStore((s) => s.tick);
+  const graph = useStore(s => s.graph);
+  const inputOverrides = useSimStore(s => s.inputOverrides);
+  const setInput = useSimStore(s => s.setInput);
+
+  const inputComponents = useMemo(() => Object.values(graph.components).filter(c => c.kind === 'INPUT'), [graph.components]);
+  const [inputSearch, setInputSearch] = useState('');
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -181,20 +191,22 @@ export function TimingDiagram({ mode, onClose }: Props) {
 
   if (mode === "collapsed") return null;
 
-  const inner = (
+  const timingContent = (
     <div className="flex flex-col h-full">
-      {/* Panel header */}
       <div className="flex items-center gap-2 px-4 py-2 bg-[var(--panel)] border-b border-[var(--border)] flex-shrink-0 select-none rounded-t-xl">
-        <span className="text-[11px] font-mono font-semibold text-[var(--muted)] uppercase tracking-widest">
-          ⚡ Timing Diagram
-        </span>
+        <div className="flex items-center gap-2">
+          <TabButton active={panelTab === 'timing'} onClick={() => setPanelTab('timing')}>Timing</TabButton>
+          <TabButton active={panelTab === 'inputs'} onClick={() => setPanelTab('inputs')}>Inputs</TabButton>
+        </div>
 
-        <span className="text-[11px] font-mono text-[var(--muted)]">
-          {totalTicks} ticks · {orderedTraces.length} signals
-        </span>
+        {panelTab === 'timing' && (
+          <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
+            {totalTicks} ticks · {orderedTraces.length} signals
+          </span>
+        )}
 
         <div className="ml-auto flex items-center gap-1">
-          {orderedTraces.length > 0 && (
+          {panelTab === 'timing' && orderedTraces.length > 0 && (
             <>
               <HeaderBtn
                 onClick={exportSVG}
@@ -214,112 +226,118 @@ export function TimingDiagram({ mode, onClose }: Props) {
         </div>
       </div>
 
-      {/* Content */}
-      {orderedTraces.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center text-[11px] font-mono text-slate-700">
-          Run the simulation to see signals here.
-        </div>
-      ) : (
-        <div
-          ref={scrollRef}
-          className="flex-1 overflow-auto bg-[var(--panel-soft)] timing-scrollbar relative"
-        >
-          <div className="flex min-w-max">
-            {/* Sticky label column */}
-            <div
-              className="sticky left-0 z-10 bg-[var(--panel-soft)] border-r border-[var(--border)] flex-shrink-0"
-              style={{ width: LABEL_W }}
-            >
+      {panelTab === 'timing' ? (
+        orderedTraces.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center text-[11px] font-mono text-slate-700">
+            Run the simulation to see signals here.
+          </div>
+        ) : (
+          <div
+            ref={scrollRef}
+            className="flex-1 overflow-auto bg-[var(--panel-soft)] timing-scrollbar relative"
+          >
+            <div className="flex min-w-max">
+              {/* Sticky label column */}
               <div
-                style={{ height: HEADER_H }}
-                className="border-b border-[var(--border)] sticky top-0 bg-[var(--panel-soft)] z-20"
-              />
-
-              {orderedTraces.map((tr, index) => (
-                <div
-                  key={tr.net_idx}
-                  draggable
-                  onDragStart={() => onDragStart(index)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => onDropRow(index)}
-                  className="
-                    flex items-center px-2 gap-1.5
-                    border-b border-[var(--border)]
-                    bg-[var(--panel-soft)]
-                    cursor-move
-                    hover:bg-[var(--panel)]
-                    transition-colors
-                  "
-                  style={{ height: ROW_H }}
-                >
-                  {/* Move buttons */}
-                   <div className="flex flex-col mr-1 text-[var(--muted)]">
-                    <button
-                      onClick={() => moveTrace(index, -1)}
-                      className="
-                        text-[8px]
-                        leading-none
-                        text-slate-600
-                        hover:text-slate-200
-                      "
-                      title="Move up"
-                    >
-                      ▲
-                    </button>
-
-                    <button
-                      onClick={() => moveTrace(index, 1)}
-                      className="
-                        text-[8px]
-                        leading-none
-                        text-slate-600
-                        hover:text-slate-200
-                      "
-                      title="Move down"
-                    >
-                      ▼
-                    </button>
-                  </div>
-
-                  {/* Signal color dot */}
-                   <span
-                     className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
-                     style={{
-                       background:
-                         (tr as ColoredTrace).color ?? SIG_COLOR["wire"],
-                     }}
-                   />
-
-                  {/* Label */}
-                  <span
-                    className="text-[11px] font-mono truncate text-[var(--text)]"
-                    title={tr.label}
-                  >
-                    {tr.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Waveform area */}
-            <div className="flex-1">
-              <svg
-                width={svgW}
-                height={svgH}
-                style={{
-                  display: "block",
-                  minWidth: svgW,
-                }}
+                className="sticky left-0 z-10 bg-[var(--panel-soft)] border-r border-[var(--border)] flex-shrink-0"
+                style={{ width: LABEL_W }}
               >
-                <WaveformContent
-                  traces={orderedTraces}
-                  totalTicks={totalTicks}
-                  svgW={svgW}
+                <div
+                  style={{ height: HEADER_H }}
+                  className="border-b border-[var(--border)] sticky top-0 bg-[var(--panel-soft)] z-20"
                 />
-              </svg>
+
+                {orderedTraces.map((tr, index) => (
+                  <div
+                    key={tr.net_idx}
+                    draggable
+                    onDragStart={() => onDragStart(index)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => onDropRow(index)}
+                    className="
+                      flex items-center px-2 gap-1.5
+                      border-b border-[var(--border)]
+                      bg-[var(--panel-soft)]
+                      cursor-move
+                      hover:bg-[var(--panel)]
+                      transition-colors
+                    "
+                    style={{ height: ROW_H }}
+                  >
+                    <div className="flex flex-col mr-1 text-[var(--muted)]">
+                      <button
+                        onClick={() => moveTrace(index, -1)}
+                        className="
+                          text-[8px]
+                          leading-none
+                          text-slate-600
+                          hover:text-slate-200
+                        "
+                        title="Move up"
+                      >
+                        ▲
+                      </button>
+
+                      <button
+                        onClick={() => moveTrace(index, 1)}
+                        className="
+                          text-[8px]
+                          leading-none
+                          text-slate-600
+                          hover:text-slate-200
+                        "
+                        title="Move down"
+                      >
+                        ▼
+                      </button>
+                    </div>
+
+                    <span
+                      className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
+                      style={{
+                        background:
+                          (tr as ColoredTrace).color ?? SIG_COLOR["wire"],
+                      }}
+                    />
+
+                    <span
+                      className="text-[11px] font-mono truncate text-[var(--text)]"
+                      title={tr.label}
+                    >
+                      {tr.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex-1">
+                <svg
+                  width={svgW}
+                  height={svgH}
+                  style={{
+                    display: "block",
+                    minWidth: svgW,
+                  }}
+                >
+                  <WaveformContent
+                    traces={orderedTraces}
+                    totalTicks={totalTicks}
+                    svgW={svgW}
+                  />
+                </svg>
+              </div>
             </div>
           </div>
-        </div>
+        )
+      ) : (
+        <InputsPanel
+          search={inputSearch}
+          setSearch={setInputSearch}
+          components={inputComponents}
+          pins={graph.pins as Record<string, any>}
+          overrides={inputOverrides}
+          setInput={setInput}
+        />
       )}
     </div>
   );
@@ -351,7 +369,7 @@ export function TimingDiagram({ mode, onClose }: Props) {
             minHeight: 180,
           }}
         >
-          {inner}
+          {timingContent}
         </div>
       </div>
     );
@@ -359,7 +377,7 @@ export function TimingDiagram({ mode, onClose }: Props) {
 
   return (
     <div className="flex flex-col h-full border-t border-[var(--border)] bg-[var(--panel-soft)] rounded-t-2xl">
-      {inner}
+      {timingContent}
     </div>
   );
 }
@@ -662,5 +680,83 @@ function HeaderBtn({
     >
       {label}
     </button>
+  );
+}
+
+function TabButton({ active, children, onClick }: { active: boolean; children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`px-3 py-1.5 text-[11px] font-mono rounded-full border ${active ? 'bg-[var(--panel-soft)] text-[var(--text)] border-[var(--border-strong)] shadow-[var(--shadow)]' : 'text-[var(--muted)] border-transparent hover:text-[var(--text)]'}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function InputsPanel({
+  search,
+  setSearch,
+  components,
+  pins,
+  overrides,
+  setInput,
+}: {
+  search: string;
+  setSearch: (v: string) => void;
+  components: any[];
+  pins: Record<string, any>;
+  overrides: Record<string, 0 | 1>;
+  setInput: (netId: string, val: 0 | 1) => void;
+}) {
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return components;
+    return components.filter((c) => (c.label || c.kind || '').toLowerCase().includes(q));
+  }, [components, search]);
+
+  return (
+    <div className="flex-1 flex flex-col bg-[var(--panel-soft)]">
+      <div className="px-4 py-2 border-b border-[var(--border)] flex items-center gap-2 bg-[var(--panel)]">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search inputs..."
+          className="w-full bg-[var(--panel-soft)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-[12px] font-mono text-[var(--text)] outline-none focus:border-[var(--accent)] shadow-inner"
+        />
+        <span className="text-[11px] font-mono text-[var(--muted)]">{filtered.length} shown</span>
+      </div>
+
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 overflow-auto">
+        {filtered.map((comp) => {
+          const pinId = comp.pinIds?.[0];
+          const pin = pinId ? pins[pinId] : null;
+          const netId = (pin?.netId as string | undefined) ?? null;
+          const val = netId ? overrides[netId] ?? 0 : 0;
+
+          return (
+            <div key={comp.id} className="clay-panel p-3 flex flex-col gap-2">
+              <div className="text-[11px] font-mono text-[var(--text)] truncate" title={comp.label || comp.kind}>
+                {comp.label || comp.kind}
+              </div>
+              <button
+                onClick={() => netId && setInput(netId, val === 0 ? 1 : 0)}
+                disabled={!netId}
+                className={`clay-button h-9 px-3 py-1 text-[11px] font-mono font-semibold ${
+                  val === 1 ? 'text-[var(--accent-2)]' : 'text-[var(--muted)]'
+                } ${!netId ? 'opacity-40 cursor-not-allowed' : ''}`}
+              >
+                {val === 1 ? 'HI' : 'LO'}
+              </button>
+            </div>
+          );
+        })}
+
+        {filtered.length === 0 && (
+          <div className="col-span-full text-center text-[11px] font-mono text-[var(--muted)]">No inputs match.</div>
+        )}
+      </div>
+    </div>
   );
 }

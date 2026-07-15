@@ -23,6 +23,7 @@ export function App() {
   const [collapsedPanel, setCollapsedPanel] = useState<'none' | 'canvas' | 'code'>('none');
   const [sidebarSide, setSidebarSide] = useState<'left' | 'right'>('left');
   const [dockPreview, setDockPreview] = useState<'left' | 'right' | null>(null);
+  const [panelTab, setPanelTab] = useState<'timing' | 'inputs'>('timing');
   const draggingRef = useRef(false);
   const startYRef   = useRef(0);
   const startHRef   = useRef(DEFAULT_PANEL_H);
@@ -140,6 +141,8 @@ export function App() {
       <Toolbar
         panelMode={panelMode}
         setPanelMode={setPanelMode}
+        panelTab={panelTab}
+        setPanelTab={setPanelTab}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen(v => !v)}
         onOpenCodeModal={openCodeModal}
@@ -167,7 +170,7 @@ export function App() {
 
         {/* ── Desktop: sidebar as a normal in-flow flex column ──────────────── */}
         {sidebarSide === 'left' && (
-          <div className="hidden md:flex flex-shrink-0 h-full order-0">
+        <div className="hidden md:flex flex-shrink-0 h-full order-0">
             <Sidebar onClose={() => setSidebarOpen(false)} onRequestDock={setSidebarSide} onDockHover={setDockPreview} />
           </div>
         )}
@@ -256,6 +259,8 @@ export function App() {
             <div style={{ height: panelH, flexShrink: 0 }} className="overflow-hidden">
               <TimingDiagram
                 mode="split"
+                panelTab={panelTab}
+                setPanelTab={setPanelTab}
                 onClose={() => setPanelMode('collapsed')}
               />
             </div>
@@ -273,6 +278,8 @@ export function App() {
       {panelMode === 'modal' && (
         <TimingDiagram
           mode="modal"
+          panelTab={panelTab}
+          setPanelTab={setPanelTab}
           onClose={() => setPanelMode('collapsed')}
         />
       )}
