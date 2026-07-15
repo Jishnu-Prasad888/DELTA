@@ -107,6 +107,7 @@ export function App() {
 
   const toggleCollapse = useCallback((panel: 'canvas' | 'code') => {
     setCollapsedPanel(prev => (prev === panel ? 'none' : panel));
+    if (panel === 'canvas') setCodeEditorMode('split');
   }, []);
 
   const openCodeModal = useCallback(() => {
@@ -184,19 +185,28 @@ export function App() {
                     minWidth: canvasCollapsed ? 52 : 200,
                   }}
                 >
-                  <div className="absolute top-2 left-2 z-20">
-                    <button
-                      onClick={() => toggleCollapse('canvas')}
-                      className="clay-button px-2 py-1 text-[11px]"
-                      title={canvasCollapsed ? 'Expand canvas' : 'Collapse canvas'}
-                    >
-                      {canvasCollapsed ? '▶ Canvas' : '⟨ Collapse'}
-                    </button>
-                  </div>
+                  {!canvasCollapsed && (
+                    <div className="absolute top-2 right-2 z-20">
+                      <button
+                        onClick={() => toggleCollapse('canvas')}
+                        className="clay-button px-2 py-1 text-[10px]"
+                        title="Collapse canvas"
+                      >
+                        Collapse
+                      </button>
+                    </div>
+                  )}
                   {!canvasCollapsed && <Canvas />}
                   {canvasCollapsed && (
-                    <div className="h-full w-full flex items-center justify-center text-[10px] font-mono text-[var(--muted)]">
-                      Canvas collapsed
+                    <div className="h-full w-full flex items-center justify-center">
+                      <button
+                        onClick={() => toggleCollapse('canvas')}
+                        className="clay-button px-2 py-1 text-[10px]"
+                        style={{ writingMode: 'vertical-rl' }}
+                        title="Expand canvas"
+                      >
+                        Expand Canvas
+                      </button>
                     </div>
                   )}
                 </div>
@@ -211,10 +221,10 @@ export function App() {
                 <div
                   className="relative min-h-0"
                   style={{
-                    flex: codeCollapsed ? '0 0 52px' : undefined,
-                    width: codeCollapsed ? 52 : codeSplitWidth,
+                    flex: codeCollapsed ? '0 0 52px' : (canvasCollapsed ? '1 1 100%' : undefined),
+                    width: codeCollapsed ? 52 : (canvasCollapsed ? '100%' as any : codeSplitWidth),
                     minWidth: codeCollapsed ? 52 : 320,
-                    maxWidth: codeCollapsed ? 52 : '70vw',
+                    maxWidth: codeCollapsed ? 52 : (canvasCollapsed ? '100%' : '70vw'),
                   }}
                 >
                   <CodeEditorModal

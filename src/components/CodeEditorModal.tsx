@@ -769,7 +769,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
     <div className="flex items-center gap-2">
       {isModal && (
         <button
-          onClick={() => { onRequestSplit?.(); handleClose(); }}
+          onClick={() => { onRequestSplit?.(); }}
           title="Open in split view (Ctrl + backtick)"
           className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70"
           style={s.btnSecondary}
