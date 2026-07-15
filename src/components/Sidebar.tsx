@@ -189,6 +189,15 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
     return groups;
   }, [filteredItems]);
 
+  // Collapse all groups by default on first load
+  React.useEffect(() => {
+    if (Object.keys(expandedGroups).length === 0) {
+      const all: Record<string, boolean> = {};
+      Object.keys(groupedItems).forEach(g => { all[g] = false; });
+      if (Object.keys(all).length > 0) setExpandedGroups(all);
+    }
+  }, [groupedItems, expandedGroups]);
+
   const sortedGroupNames = React.useMemo(() => {
     return Object.keys(groupedItems).sort((a, b) => {
       const ia = GROUP_ORDER.indexOf(a);
