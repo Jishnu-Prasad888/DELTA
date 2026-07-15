@@ -6,7 +6,8 @@
  * Placement: src/components/SimToolbar.tsx
  */
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Play, Square, StepForward, RefreshCcw, Zap, Waves, ToggleLeft, ChevronDown, Clock3 } from 'lucide-react';
 import { useSimStore } from '../store/simStore';
 import { useStore } from '../store';
@@ -46,6 +47,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
   const [showClockMenu, setShowClockMenu] = useState(false);
   const [showInputs, setShowInputs]       = useState(false);
   const clockMenuRef = useRef<HTMLDivElement>(null);
+  const inputsAnchorRef = useRef<HTMLDivElement>(null);
 
   const handleHzInput = useCallback((v: string) => {
     const n = parseFloat(v);
@@ -168,7 +170,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
       {inputComponents.length > 0 && (
         <>
           <div className="hidden sm:block w-px h-4 bg-[var(--border)]" />
-          <div className="hidden sm:block relative">
+          <div className="hidden sm:block relative z-[2000]" ref={inputsAnchorRef}>
             <button
               onClick={() => setShowInputs(v => !v)}
               title="Toggle input values"
@@ -187,6 +189,7 @@ export function SimToolbar({ panelMode, setPanelMode }: Props) {
               <InputsMenu
                 inputComponents={inputComponents}
                 graph={graph}
+                anchorRef={inputsAnchorRef}
                 onClose={() => setShowInputs(false)}
               />
             )}
@@ -222,7 +225,7 @@ function ClockMenu({
 
   return (
     <div
-      className="absolute top-full mt-2 right-0 z-50 clay-panel p-3 w-60"
+      className="absolute top-full mt-2 right-0 z-[9999] clay-panel p-3 w-60"
       onMouseLeave={onClose}
     >
       <p className="text-[11px] font-mono text-[var(--muted)] uppercase tracking-widest mb-2">Clock Frequency</p>
@@ -274,10 +277,11 @@ function ClockMenu({
 
 // ─── Input toggles menu ───────────────────────────────────────────────────────
 function InputsMenu({
-  inputComponents, graph, onClose,
+  inputComponents, graph, anchorRef, onClose,
 }: {
   inputComponents: any[];
   graph: any;
+  anchorRef: React.RefObject<HTMLDivElement>;
   onClose: () => void;
 }) {
   const { inputOverrides, setInput } = useSimStore(s => ({
@@ -285,10 +289,49 @@ function InputsMenu({
     setInput:       s.setInput,
   }));
 
-  return (
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [posReady, setPosReady] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const el = anchorRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const width = 224; // w-56
+      const margin = 8;
+      const left = Math.min(window.innerWidth - width - margin, Math.max(margin, rect.right - width));
+      const top  = rect.bottom + margin;
+      setPos({ top, left });
+      setPosReady(true);
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [anchorRef]);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      const menuEl = menuRef.current;
+      const anchorEl = anchorRef.current;
+      if (!menuEl) return;
+      if (menuEl.contains(e.target as Node)) return;
+      if (anchorEl && anchorEl.contains(e.target as Node)) return;
+      onClose();
+    };
+    document.addEventListener('mousedown', handleClick, true);
+    return () => document.removeEventListener('mousedown', handleClick, true);
+  }, [anchorRef, onClose]);
+
+  const menu = (
     <div
-      className="absolute top-full mt-2 right-0 z-50 clay-panel p-3 w-56"
-      onMouseLeave={onClose}
+      ref={menuRef}
+      className="fixed z-[12000] clay-panel p-3 w-56"
+      style={{ top: pos.top, left: pos.left, visibility: posReady ? 'visible' : 'hidden' }}
     >
       <p className="text-[11px] font-mono text-[var(--muted)] uppercase tracking-widest mb-2">Manual Inputs</p>
       <div className="space-y-1.5">
@@ -322,6 +365,8 @@ function InputsMenu({
       <p className="text-[11px] font-mono text-[var(--muted)] mt-2">Click to toggle</p>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(menu, document.body) : menu;
 }
 
 // ─── Sub-button ───────────────────────────────────────────────────────────────

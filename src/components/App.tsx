@@ -132,7 +132,7 @@ export function App() {
       {/* Dock preview overlay */}
       {dockPreview && (
         <div
-          className={`pointer-events-none fixed inset-y-0 ${dockPreview === 'left' ? 'left-0 w-20' : 'right-0 w-20'} bg-black/15 z-40 transition-all`}
+          className={`pointer-events-none fixed inset-y-0 ${dockPreview === 'left' ? 'left-0 w-24' : 'right-0 w-24'} bg-black/25 z-[2000] transition-all`}
         />
       )}
       {/* Pass panelMode state down into Toolbar via the dedicated export */}
