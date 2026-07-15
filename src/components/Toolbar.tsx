@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useState, useRef, useEffect } from 'react';
 import {
   ChevronDown,
   Code2,
@@ -22,6 +22,7 @@ import { serializeNetlist, deserializeNetlist, isNetlistFormat } from '../model/
 import { EXAMPLE_CIRCUIT } from '../model/example';
 import { SimToolbar } from './SimToolbar';
 import type { PanelMode } from './TimingDiagram';
+import { AddComponentModal } from './AddComponentModal';
 
 interface Props {
   panelMode:       PanelMode;
@@ -56,7 +57,23 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
   const nextTheme = isDark ? 'light' : 'dark';
 
   const [showFileMenu, setShowFileMenu] = useState(false);
+  const [showEditMenu, setShowEditMenu] = useState(false);
+  const [showViewMenu, setShowViewMenu] = useState(false);
   const [showWireMenu, setShowWireMenu] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showAddComponent, setShowAddComponent] = useState(false);
+  const menuRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      const targets = menuRefs.current.filter(Boolean) as HTMLElement[];
+      const clickedInside = targets.some(el => el.contains(e.target as Node));
+      if (clickedInside) return;
+      setShowFileMenu(false); setShowEditMenu(false); setShowViewMenu(false); setShowWireMenu(false);
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
 
   // ── Export: human-readable netlist (.circuit) ─────────────────────────────
 
@@ -127,7 +144,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
     tool === 'pan'  ? 'Pan'  : 'Select';
 
   return (
-    <header className="clay-panel mx-3 mt-3 mb-2 flex flex-wrap items-center justify-center min-h-[3.5rem] px-2 sm:px-3 gap-1.5 sm:gap-2.5 relative z-50 overflow-x-auto overflow-y-visible">
+    <header className="clay-panel mx-3 mt-3 mb-2 flex flex-wrap items-center justify-center min-h-[3.5rem] px-2 sm:px-3 gap-1.5 sm:gap-2.5 relative z-50 overflow-visible">
 
       {/* ── Hamburger (mobile only) ─────────────────────────────────────────── */}
       <button
@@ -145,71 +162,45 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
         </span>
       </div>
 
-      {/* ── File actions (desktop) ────────────────────────────────────────── */}
-      <div className="hidden sm:flex gap-1.5 sm:gap-2 flex-shrink-0 min-w-0">
-        <ToolbarBtn onClick={handleLoadExample} label="Example" icon={<Sparkles size={16} />} />
-        <ToolbarBtn onClick={handleImport}      label="Import"  icon={<Upload size={16} />} />
+      {/* ── Menubar (File / Edit / View) ───────────────────────────────────── */}
+      <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 min-w-0" ref={el => menuRefs.current[3] = el}>
+        <MenuButton label="File" open={showFileMenu} menuRef={el => menuRefs.current[0] = el} onToggle={() => { setShowFileMenu(v => !v); setShowEditMenu(false); setShowViewMenu(false); setShowShortcuts(false); }}>
+          <MenuItem icon={<Sparkles size={14} />} label="Example" onClick={handleLoadExample} />
+          <MenuItem icon={<Upload size={14} />} label="Import" onClick={handleImport} />
+          <MenuItem icon={<Download size={14} />} label="Export">
+            <MenuSubItem label="Netlist (.circuit)" onClick={handleExport} />
+            <MenuSubItem label="Full JSON (.json)" onClick={handleExportFull} />
+          </MenuItem>
+          <MenuDivider />
+          <MenuItem icon={<Code2 size={14} />} label="Shortcuts" onClick={() => { setShowShortcuts(true); setShowFileMenu(false); }} />
+          <MenuItem icon={<Sparkles size={14} />} label="New">
+            <MenuSubItem label="File" onClick={handleLoadExample} />
+            <MenuSubItem label="Component" onClick={() => { setShowAddComponent(true); setShowFileMenu(false); }} />
+          </MenuItem>
+        </MenuButton>
 
-        <ExportDropdown
-          onExportNetlist={handleExport}
-          onExportFull={handleExportFull}
-        />
+        <MenuButton label="Edit" open={showEditMenu} menuRef={el => menuRefs.current[1] = el} onToggle={() => { setShowEditMenu(v => !v); setShowFileMenu(false); setShowViewMenu(false); setShowShortcuts(false); }}>
+          <MenuItem icon={<Undo2 size={14} />} label="Undo" onClick={undo} disabled={!canUndo} />
+          <MenuItem icon={<Redo2 size={14} />} label="Redo" onClick={redo} disabled={!canRedo} />
+          <MenuItem icon={<Eraser size={14} />} label="Delete" onClick={removeSelected} disabled={!hasSelection} />
+          <MenuItem icon={<Trash2 size={14} />} label="Clear" onClick={resetGraph} danger />
+        </MenuButton>
 
-        <ToolbarBtn onClick={resetGraph} label="Clear" icon={<Trash2 size={16} />} danger />
+        <MenuButton label="View" open={showViewMenu} menuRef={el => menuRefs.current[2] = el} onToggle={() => { setShowViewMenu(v => !v); setShowFileMenu(false); setShowEditMenu(false); setShowShortcuts(false); }}>
+          <MenuItem icon={<Palette size={14} />} label="Theme">
+            <MenuSubItem label="Light" onClick={() => { setTheme('light'); setShowViewMenu(false); }} />
+            <MenuSubItem label="Dark" onClick={() => { setTheme('dark'); setShowViewMenu(false); }} />
+          </MenuItem>
+        </MenuButton>
       </div>
 
-      {/* ── Mobile file menu ──────────────────────────────────────────────── */}
-      <div className="relative sm:hidden flex-shrink-0">
-        <ToolbarBtn
-          onClick={() => setShowFileMenu(v => !v)}
-          label="File"
-          icon={<Palette size={16} />}
-        />
-        {showFileMenu && (
-          <div
-            className="absolute top-full left-0 mt-2 z-50 w-48 clay-panel p-1"
-            onMouseLeave={() => setShowFileMenu(false)}
-          >
-            {[
-              { label: 'Example',       fn: handleLoadExample, icon: <Sparkles size={14} /> },
-              { label: 'Import',        fn: handleImport, icon: <Upload size={14} /> },
-              { label: 'Export',        fn: handleExport, icon: <Download size={14} /> },
-              { label: 'Export (Full)', fn: handleExportFull, icon: <FileJson size={14} /> },
-            ].map(({ label, fn, icon }) => (
-              <button
-                key={label}
-                onClick={fn}
-                className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-medium text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors"
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
-            <div className="border-t border-[var(--border)] mt-1 pt-1">
-              <button
-                onClick={() => { resetGraph(); setShowFileMenu(false); }}
-                className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold text-[var(--danger)] hover:bg-[#ffe6ec] transition-colors"
-              >
-                <Trash2 size={14} />
-                Clear
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ── Edit actions ───────────────────────────────────────────────────── */}
+      {/* Inline quick actions */}
       <div className="flex gap-1 flex-shrink-0">
         <ToolbarBtn onClick={undo}           label="Undo"   icon={<Undo2 size={15} />} title="Undo"   disabled={!canUndo} compact hideLabel />
         <ToolbarBtn onClick={redo}           label="Redo"   icon={<Redo2 size={15} />} title="Redo"   disabled={!canRedo} compact hideLabel />
-        <ToolbarBtn onClick={removeSelected} label="Delete" icon={<Eraser size={15} />} title="Delete" danger disabled={!hasSelection} compact hideLabel />
       </div>
 
-      {/* ── Code Editor ─────────────────────────────────────────────────────- */}
-      <ToolbarBtn onClick={onOpenCodeModal} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact hideLabel />
-
-      {/* ── Wire colour picker ─────────────────────────────────────────────── */}
-      <div className="hidden sm:flex items-center relative flex-shrink-0 ml-1 min-w-[120px]">
+      <div className="hidden sm:flex items-center relative flex-shrink-0 ml-1 min-w-[120px]" ref={el => menuRefs.current[4] = el}>
         <button
           onClick={() => setShowWireMenu(v => !v)}
           title="Wire colour"
@@ -225,10 +216,9 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
           </div>
         </button>
 
-        {showWireMenu && (
+      {showWireMenu && (
           <div
             className="absolute top-full left-0 mt-2 z-50 w-56 clay-panel p-2"
-            onMouseLeave={() => setShowWireMenu(false)}
           >
             <div className="px-2 pb-2 text-[11px] font-semibold text-[var(--muted)] uppercase tracking-wide flex items-center gap-2">
               <Palette size={13} /> Wire Colour
@@ -287,53 +277,19 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
       {/* ── Sim controls ─────────────────────────────────────────────────---- */}
       <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} />
 
+      {showAddComponent && (
+        <AddComponentModal onClose={() => setShowAddComponent(false)} />
+      )}
+
+      {showShortcuts && (
+        <ShortcutsModal onClose={() => setShowShortcuts(false)} />
+      )}
+
     </header>
   );
 }
 
 // ─── Export dropdown ──────────────────────────────────────────────────────────
-
-function ExportDropdown({
-  onExportNetlist,
-  onExportFull,
-}: {
-  onExportNetlist: () => void;
-  onExportFull:    () => void;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="relative">
-      <ToolbarBtn
-        onClick={() => setOpen(v => !v)}
-        label="Export"
-        icon={<Download size={16} />}
-      />
-      {open && (
-        <div
-          className="absolute top-full left-0 mt-2 z-50 w-56 clay-panel p-2"
-          onMouseLeave={() => setOpen(false)}
-        >
-          <button
-            onClick={() => { onExportNetlist(); setOpen(false); }}
-            className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors"
-          >
-            <Download size={14} /> Netlist (.circuit)
-          </button>
-          <div className="px-3 pb-2 text-[11px] text-[var(--muted)]">Human readable — share & edit</div>
-          <div className="border-t border-[var(--border)] my-1" />
-          <button
-            onClick={() => { onExportFull(); setOpen(false); }}
-            className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors"
-          >
-            <FileJson size={14} /> Full JSON (.json)
-          </button>
-          <div className="px-3 pb-1 text-[11px] text-[var(--muted)]">Preserves exact positions</div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ─── Toolbar button ───────────────────────────────────────────────────────────
 
@@ -362,5 +318,94 @@ function ToolbarBtn({
         </>
       )}
     </button>
+  );
+}
+
+function MenuButton({ label, children, open, onToggle, menuRef }: { label: string; children: React.ReactNode; open: boolean; onToggle: () => void; menuRef?: (el: HTMLDivElement | null) => void }) {
+  return (
+    <div className="relative" ref={menuRef}>
+      <button
+        onClick={onToggle}
+        className={`clay-button px-3 py-2 h-10 text-[12px] font-semibold ${open ? 'ring-2 ring-[var(--border-strong)]' : ''}`}
+        title={label}
+      >
+        {label}
+        <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 mt-2 z-50 w-56 clay-panel p-1 space-y-1">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MenuItem({ label, icon, onClick, disabled, danger, children }: { label: string; icon?: React.ReactNode; onClick?: () => void; disabled?: boolean; danger?: boolean; children?: React.ReactNode }) {
+  return (
+    <div className="relative group">
+      <button
+        onClick={onClick}
+        disabled={disabled}
+        className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold transition-colors ${danger ? 'text-[var(--danger)]' : 'text-[var(--text)]'} ${disabled ? 'opacity-45 cursor-not-allowed' : 'hover:bg-[var(--panel-soft)]'}`}
+      >
+        {icon}
+        <span className="flex-1">{label}</span>
+        {children && <ChevronDown size={12} className="opacity-60" />}
+      </button>
+      {children && (
+        <div className="absolute top-0 left-full ml-1 mt-0 z-50 clay-panel p-1 w-48 hidden group-hover:block">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MenuSubItem({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors"
+    >
+      {label}
+    </button>
+  );
+}
+
+function MenuDivider() {
+  return <div className="border-t border-[var(--border)] my-1" />;
+}
+
+function ShortcutsModal({ onClose }: { onClose: () => void }) {
+  const shortcuts: [string, string][] = [
+    ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
+    ['Delete', 'Del'], ['Cancel', 'Esc'],
+    ['Duplicate', 'Ctrl/Cmd+D'],
+    ['Undo', 'Ctrl/Cmd+Z'], ['Redo', 'Ctrl+Shift+Z / Ctrl+Y'],
+    ['Backspace (wire)', '←'],
+  ];
+
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center px-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="clay-panel p-4 w-full max-w-md relative">
+        <button
+          onClick={onClose}
+          className="absolute top-3 right-3 clay-button px-2 py-1 text-[11px]"
+          title="Close"
+        >
+          <X size={14} />
+        </button>
+        <h3 className="text-sm font-semibold mb-3">Keyboard Shortcuts</h3>
+        <div className="grid grid-cols-1 gap-1.5">
+          {shortcuts.map(([label, key]) => (
+            <div key={label} className="flex items-center justify-between text-[11px] font-mono text-[var(--muted)]">
+              <span>{label}</span>
+              <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--panel-soft)] text-[var(--text)]">{key}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

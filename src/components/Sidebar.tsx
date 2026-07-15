@@ -3,7 +3,6 @@ import { Cable, Hand, MousePointer2 } from 'lucide-react';
 import type { GateKind } from '../model/types';
 import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent, registerCustomComponent } from '../model/types';
 import { useStore } from '../store';
-import { AddComponentModal } from './AddComponentModal';
 
 interface PaletteItem {
   kind: GateKind;
@@ -15,9 +14,9 @@ interface PaletteItem {
 
 const GROUP_ORDER = ['Gates', 'I/O', 'Clock'];
 
-type SidebarSectionId = 'tools' | 'search' | 'components' | 'add' | 'shortcuts';
+type SidebarSectionId = 'tools' | 'search' | 'components';
 
-const DEFAULT_SECTION_ORDER: SidebarSectionId[] = ['tools', 'search', 'components', 'add', 'shortcuts'];
+const DEFAULT_SECTION_ORDER: SidebarSectionId[] = ['tools', 'search', 'components'];
 
 function normalizeOrder(order: SidebarSectionId[]): SidebarSectionId[] {
   const seen = new Set<SidebarSectionId>();
@@ -68,10 +67,8 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
   }));
   const addComponent = useStore(s => s.addComponent);
 
-  const [showAddModal, setShowAddModal]   = useState(false);
   const [customItems, setCustomItems]     = useState<PaletteItem[]>([]);
   const [expandTools, setExpandTools]     = useState(true);
-  const [expandShortcuts, setExpandShortcuts] = useState(true);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery]       = useState('');
 
@@ -150,11 +147,6 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
   }, []);
 
   React.useEffect(() => {
-    refreshCustomItems();
-  }, [refreshCustomItems]);
-
-  const handleModalClose = useCallback(() => {
-    setShowAddModal(false);
     refreshCustomItems();
   }, [refreshCustomItems]);
 
@@ -333,50 +325,6 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
         </div>
       ),
     },
-    add: {
-      content: (
-        <div>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="w-full py-3 rounded-xl border border-dashed border-[var(--border)] bg-[var(--panel)] hover:border-[var(--accent)] hover:bg-[var(--panel-soft)] text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--text)] transition-all flex items-center justify-center gap-2 shadow-[var(--shadow)]"
-          >
-            <span className="text-base leading-none">+</span>
-            <span>New Component</span>
-          </button>
-        </div>
-      ),
-    },
-    shortcuts: {
-      content: (
-        <div className="clay-panel p-3 hidden sm:block">
-          <button
-            onClick={() => setExpandShortcuts(v => !v)}
-            className="flex w-full items-center justify-between text-[10px] font-mono text-[var(--muted)] hover:text-[var(--text)] uppercase tracking-widest mb-2 transition-colors"
-          >
-            <span>Shortcuts</span>
-            <span>{expandShortcuts ? '▾' : '▸'}</span>
-          </button>
-          {expandShortcuts && (
-            <div className="space-y-1 text-[10px] font-mono text-[var(--muted)]">
-              {[
-                ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
-                ['Delete', 'Del'], ['Cancel / Esc', 'Esc'],
-                ['Duplicate', '⌘/Ctrl+D'],
-                ['Undo', '⌘Z'], ['Redo', '⌘Y'],
-                ['Backspace (wire)', '←'],
-              ].map(([action, key]) => (
-                <div key={action} className="flex justify-between items-center">
-                  <span>{action}</span>
-                  <kbd className="bg-[var(--panel-soft)] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--text)] shadow-inner">
-                    {key}
-                  </kbd>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ),
-    },
   };
 
   const handleSectionDragStart = useCallback((id: SidebarSectionId) => (e: React.DragEvent) => {
@@ -512,7 +460,6 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
         />
       </aside>
 
-      {showAddModal && <AddComponentModal onClose={handleModalClose} />}
     </>
   );
 }
