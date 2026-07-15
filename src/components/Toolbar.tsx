@@ -262,18 +262,6 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
         </div>
       )}
 
-      {/* ── Theme toggle ─────────────────────────────────────────────────---- */}
-      <div className="hidden sm:flex items-center flex-shrink-0 ml-1 mr-1">
-        <button
-          onClick={() => setTheme(nextTheme)}
-          title={`Switch to ${nextTheme} mode`}
-          aria-pressed={isDark}
-          className="clay-button px-3 py-2 h-10 min-w-[44px] justify-center"
-        >
-          {isDark ? <MoonStar size={16} /> : <SunMedium size={16} />}
-        </button>
-      </div>
-
       {/* ── Sim controls ─────────────────────────────────────────────────---- */}
       <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} />
 
