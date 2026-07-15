@@ -520,9 +520,13 @@ function ErrorPanel({
 interface CodeEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
+  mode?: "modal" | "split";
+  onRequestSplit?: () => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
-export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
+export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSplit, collapsed = false, onToggleCollapse }: CodeEditorModalProps) {
   const graph = useStore((s) => s.graph);
   const loadGraph = useStore((s) => s.loadGraph);
 
@@ -699,9 +703,9 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
 
   if (!isOpen) return null;
 
-  // Render outside parent stacking contexts to avoid clipping from transforms/filters
-  const portalTarget = typeof document !== "undefined" ? document.body : null;
-  if (!portalTarget) return null;
+  const isModal = mode === "modal";
+  const isSplit = mode === "split";
+  const isCollapsed = collapsed;
 
   // ── Derived theme styles ─────────────────────────────────────────────────
   const s = {
@@ -761,30 +765,82 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
           ? "Failed"
           : "Save";
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-3 py-4 overflow-auto"
-      style={s.overlay}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
-    >
+  const headerButtons = (
+    <div className="flex items-center gap-2">
+      {isModal && (
+        <button
+          onClick={() => { onRequestSplit?.(); handleClose(); }}
+          title="Open in split view (Ctrl + backtick)"
+          className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70"
+          style={s.btnSecondary}
+        >
+          Split
+        </button>
+      )}
+      {isSplit && (
+        <button
+          onClick={onToggleCollapse}
+          title={isCollapsed ? "Expand code" : "Collapse code"}
+          className="flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70"
+          style={s.btnSecondary}
+        >
+          {isCollapsed ? "Expand" : "Collapse"}
+        </button>
+      )}
+      <button
+        onClick={handleSave}
+        disabled={saveState === "saving"}
+        title="Save and apply  (Ctrl+S)"
+        className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 disabled:opacity-50"
+        style={s.btnPrimary}
+      >
+        <SaveIcon />
+        <span>{saveLabel}</span>
+      </button>
+      <button
+        onClick={handleClose}
+        title="Close"
+        className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+        style={s.btnSecondary}
+      >
+        <CloseIcon />
+      </button>
+    </div>
+  );
+
+  let content: React.ReactNode;
+
+  if (isCollapsed && isSplit) {
+    content = (
+      <div className="h-full w-full flex items-center justify-center bg-[var(--panel-soft)] border border-[var(--border)] rounded-xl">
+        <button
+          onClick={onToggleCollapse}
+          className="clay-button px-2 py-1 text-[10px]"
+          style={{ writingMode: 'vertical-rl' }}
+          title="Expand code editor"
+        >
+          Expand Code
+        </button>
+      </div>
+    );
+  } else {
+    content = (
       <div
-        className="flex flex-col rounded-xl shadow-2xl overflow-hidden min-h-0"
+        className={`flex flex-col rounded-xl shadow-2xl overflow-hidden min-h-0 ${isSplit ? 'h-full' : ''}`}
         style={{
           ...s.modal,
-          width: "min(1100px, calc(100vw - 24px))",
-          height: "min(860px, calc(100vh - 24px))",
-          maxHeight: "calc(100vh - 24px)",
-          minWidth: 360,
-          minHeight: 320,
+          width: isModal ? "min(1100px, calc(100vw - 24px))" : "100%",
+          height: isModal ? "min(860px, calc(100vh - 24px))" : "100%",
+          maxHeight: isModal ? "calc(100vh - 24px)" : undefined,
+          minWidth: isModal ? 360 : undefined,
+          minHeight: isModal ? 320 : undefined,
         }}
       >
-        {/* ── Header ─────────────────────────────────────────────────────── */}
-        <div
-          className="flex items-center justify-between px-4 py-2.5 shrink-0 gap-3"
-          style={s.header}
-        >
+      {/* ── Header ─────────────────────────────────────────────────────── */}
+      <div
+        className="flex items-center justify-between px-4 py-2.5 shrink-0 gap-3"
+        style={s.header}
+      >
           {/* Left: title + unsaved dot */}
           <div className="flex items-center gap-2.5 min-w-0">
             <span
@@ -860,27 +916,8 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
             </div>
           </div>
 
-          {/* Right: save + close */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleSave}
-              disabled={saveState === "saving"}
-              title="Save and apply  (Ctrl+S)"
-              className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 disabled:opacity-50"
-              style={s.btnPrimary}
-            >
-              <SaveIcon />
-              <span>{saveLabel}</span>
-            </button>
-            <button
-              onClick={handleClose}
-              title="Close"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
-              style={s.btnSecondary}
-            >
-              <CloseIcon />
-            </button>
-          </div>
+          {/* Right: save / collapse / close */}
+          {headerButtons}
         </div>
 
         {/* ── Editor ─────────────────────────────────────────────────────── */}
@@ -983,6 +1020,24 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (isSplit) return content;
+
+  // Modal rendering via portal
+  const portalTarget = typeof document !== "undefined" ? document.body : null;
+  if (!portalTarget) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center px-3 py-4 overflow-auto"
+      style={s.overlay}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      {content}
     </div>,
     portalTarget,
   );

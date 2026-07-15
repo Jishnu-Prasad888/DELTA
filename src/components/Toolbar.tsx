@@ -22,7 +22,6 @@ import { serializeGraph, deserializeGraph } from '../model/serialization';
 import { serializeNetlist, deserializeNetlist, isNetlistFormat } from '../model/netlist';
 import { EXAMPLE_CIRCUIT } from '../model/example';
 import { SimToolbar } from './SimToolbar';
-import { CodeEditorModal } from './CodeEditorModal';
 import type { PanelMode } from './TimingDiagram';
 
 interface Props {
@@ -30,9 +29,10 @@ interface Props {
   setPanelMode:    (m: PanelMode) => void;
   sidebarOpen:     boolean;
   onToggleSidebar: () => void;
+  onOpenCodeModal: () => void;
 }
 
-export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar }: Props) {
+export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar, onOpenCodeModal }: Props) {
   const { resetGraph, loadGraph, removeSelected, undo, redo, setWireColor, setTheme } = useStore(s => ({
     resetGraph:     s.resetGraph,
     loadGraph:      s.loadGraph,
@@ -57,7 +57,6 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
   const nextTheme = isDark ? 'light' : 'dark';
 
   const [showFileMenu, setShowFileMenu] = useState(false);
-  const [showCodeEditor, setShowCodeEditor] = useState(false);
 
   // ── Export: human-readable netlist (.circuit) ─────────────────────────────
 
@@ -209,7 +208,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
       </div>
 
       {/* ── Code Editor ─────────────────────────────────────────────────────- */}
-      <ToolbarBtn onClick={() => setShowCodeEditor(true)} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact />
+      <ToolbarBtn onClick={onOpenCodeModal} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact />
 
       {/* ── Wire colour picker ─────────────────────────────────────────────── */}
       <div className="hidden sm:flex items-center gap-2 flex-shrink-0 ml-1">
@@ -273,8 +272,6 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar 
         <div className="clay-chip"><Activity size={14} /> {wireCount} wires</div>
         <div className="clay-chip"><Activity size={14} /> {netCount} nets</div>
       </div>
-
-      <CodeEditorModal isOpen={showCodeEditor} onClose={() => setShowCodeEditor(false)} />
     </header>
   );
 }

@@ -3,6 +3,7 @@ import { Toolbar } from './Toolbar';
 import { Sidebar } from './Sidebar';
 import { Canvas } from './Canvas';
 import { TimingDiagram, type PanelMode } from './TimingDiagram';
+import { CodeEditorModal } from './CodeEditorModal';
 import { useSimulation } from '../hooks/useSimulation';
 import { useStore } from '../store';
 
@@ -17,9 +18,15 @@ export function App() {
   const [panelMode, setPanelMode]   = useState<PanelMode>('collapsed');
   const [panelH,    setPanelH]      = useState(DEFAULT_PANEL_H);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [codeEditorMode, setCodeEditorMode] = useState<'closed' | 'modal' | 'split'>('closed');
+  const [codeSplitWidth, setCodeSplitWidth] = useState(520);
+  const [collapsedPanel, setCollapsedPanel] = useState<'none' | 'canvas' | 'code'>('none');
   const draggingRef = useRef(false);
   const startYRef   = useRef(0);
   const startHRef   = useRef(DEFAULT_PANEL_H);
+  const splitDraggingRef = useRef(false);
+  const splitStartXRef   = useRef(0);
+  const splitStartWRef   = useRef(520);
 
   // Expose panelMode setter upward so Toolbar can call it
   // We pass it via context-free prop drilling through Toolbar
@@ -50,6 +57,23 @@ export function App() {
     };
   }, []);
 
+  // Drag-to-resize code split panel
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!splitDraggingRef.current) return;
+      const delta = splitStartXRef.current - e.clientX;
+      const next = Math.max(320, Math.min(Math.min(window.innerWidth - 260, 1100), splitStartWRef.current + delta));
+      setCodeSplitWidth(next);
+    };
+    const onUp = () => { splitDraggingRef.current = false; };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup',   onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup',   onUp);
+    };
+  }, []);
+
   const theme = useStore(s => s.theme);
 
   useEffect(() => {
@@ -57,6 +81,48 @@ export function App() {
     root.classList.remove('theme-light', 'theme-dark');
     root.classList.add(`theme-${theme}`);
   }, [theme]);
+
+  // Keyboard shortcut: Ctrl + ` opens split code editor
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === '`') {
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+        e.preventDefault();
+        setCodeEditorMode('split');
+        setCollapsedPanel('none');
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  const handleSplitDragStart = useCallback((e: React.MouseEvent) => {
+    splitDraggingRef.current = true;
+    splitStartXRef.current   = e.clientX;
+    splitStartWRef.current   = codeSplitWidth;
+    e.preventDefault();
+  }, [codeSplitWidth]);
+
+  const toggleCollapse = useCallback((panel: 'canvas' | 'code') => {
+    setCollapsedPanel(prev => (prev === panel ? 'none' : panel));
+  }, []);
+
+  const openCodeModal = useCallback(() => {
+    setCodeEditorMode('modal');
+  }, []);
+
+  const openCodeSplit = useCallback(() => {
+    setCodeEditorMode('split');
+    setCollapsedPanel('none');
+  }, []);
+
+  const closeCodeEditor = useCallback(() => {
+    setCodeEditorMode('closed');
+  }, []);
+
+  const showSplit = codeEditorMode === 'split';
+  const canvasCollapsed = collapsedPanel === 'canvas';
+  const codeCollapsed = collapsedPanel === 'code';
 
   return (
     <div className={`flex flex-col h-screen w-screen overflow-hidden text-[var(--text)] font-ui theme-${theme}`}>
@@ -66,6 +132,7 @@ export function App() {
         setPanelMode={setPanelMode}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen(v => !v)}
+        onOpenCodeModal={openCodeModal}
       />
 
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
@@ -91,9 +158,63 @@ export function App() {
 
         {/* Right column: Canvas + optional split panel */}
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {/* Canvas fills remaining space */}
+          {/* Canvas / Code split area */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            <Canvas />
+            {showSplit ? (
+              <div className="flex flex-1 min-h-0 overflow-hidden">
+                <div
+                  className="relative min-h-0"
+                  style={{
+                    flex: canvasCollapsed ? '0 0 52px' : '1 1 0%',
+                    minWidth: canvasCollapsed ? 52 : 200,
+                  }}
+                >
+                  <div className="absolute top-2 left-2 z-20">
+                    <button
+                      onClick={() => toggleCollapse('canvas')}
+                      className="clay-button px-2 py-1 text-[11px]"
+                      title={canvasCollapsed ? 'Expand canvas' : 'Collapse canvas'}
+                    >
+                      {canvasCollapsed ? '▶ Canvas' : '⟨ Collapse'}
+                    </button>
+                  </div>
+                  {!canvasCollapsed && <Canvas />}
+                  {canvasCollapsed && (
+                    <div className="h-full w-full flex items-center justify-center text-[10px] font-mono text-[var(--muted)]">
+                      Canvas collapsed
+                    </div>
+                  )}
+                </div>
+
+                {/* Split handle */}
+                <div
+                  onMouseDown={handleSplitDragStart}
+                  className="w-1.5 cursor-col-resize bg-[var(--border)] hover:bg-[var(--border-strong)] transition-colors"
+                  title="Drag to resize code editor"
+                />
+
+                <div
+                  className="relative min-h-0"
+                  style={{
+                    flex: codeCollapsed ? '0 0 52px' : undefined,
+                    width: codeCollapsed ? 52 : codeSplitWidth,
+                    minWidth: codeCollapsed ? 52 : 320,
+                    maxWidth: codeCollapsed ? 52 : '70vw',
+                  }}
+                >
+                  <CodeEditorModal
+                    mode="split"
+                    isOpen={codeEditorMode === 'split'}
+                    onClose={closeCodeEditor}
+                    onRequestSplit={openCodeSplit}
+                    collapsed={codeCollapsed}
+                    onToggleCollapse={() => toggleCollapse('code')}
+                  />
+                </div>
+              </div>
+            ) : (
+              <Canvas />
+            )}
           </div>
 
           {/* Drag handle (only in split mode) */}
@@ -122,6 +243,16 @@ export function App() {
         <TimingDiagram
           mode="modal"
           onClose={() => setPanelMode('collapsed')}
+        />
+      )}
+
+      {/* Modal code editor */}
+      {codeEditorMode === 'modal' && (
+        <CodeEditorModal
+          mode="modal"
+          isOpen
+          onClose={closeCodeEditor}
+          onRequestSplit={openCodeSplit}
         />
       )}
     </div>
