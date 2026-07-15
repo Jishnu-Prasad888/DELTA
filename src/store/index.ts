@@ -58,6 +58,8 @@ interface InteractionState {
   dragOffset:        Vec2;
   /** Position before drag started – used for undo */
   dragStartPos:      Vec2 | null;
+  dragSelection:     ComponentId[];
+  dragStartPositions: Record<string, Vec2>;
   selectionBox:      { start: Vec2; end: Vec2 } | null;
   viewport:          { x: number; y: number; scale: number };
 }
@@ -118,6 +120,8 @@ const defaultInteraction = (): InteractionState => ({
   dragComponentId: null,
   dragOffset: { x: 0, y: 0 },
   dragStartPos: null,
+  dragSelection: [],
+  dragStartPositions: {},
   selectionBox: null,
   viewport: { x: 80, y: 80, scale: 1 },
 });
@@ -485,45 +489,66 @@ export const useStore = create<CircuitStore>()(
       startDrag: (id, offset) => {
         const startPos = get().graph.components[id]?.position ?? null;
         set(s => {
+          const selection = s.selection.selectedComponentIds.size > 0
+            ? Array.from(s.selection.selectedComponentIds)
+            : [id];
+
+          const startPositions: Record<string, Vec2> = {};
+          selection.forEach(cid => {
+            const pos = s.graph.components[cid]?.position;
+            if (pos) startPositions[cid] = { ...pos };
+          });
+
           s.interaction.dragComponentId = id;
           s.interaction.dragOffset = offset;
           s.interaction.dragStartPos = startPos;
+          s.interaction.dragSelection = selection as ComponentId[];
+          s.interaction.dragStartPositions = startPositions;
         });
       },
 
       updateDrag: (pos) => {
         set(s => {
-          const id = s.interaction.dragComponentId;
-          if (!id) return;
-          const comp = s.graph.components[id];
-          if (!comp) return;
-          s.graph = {
-            ...s.graph,
-            components: { ...s.graph.components, [id]: { ...comp, position: pos } },
-          };
+          const primaryId = s.interaction.dragComponentId;
+          const startPrimary = s.interaction.dragStartPos;
+          if (!primaryId || !startPrimary) return;
+          const delta = { x: pos.x - startPrimary.x, y: pos.y - startPrimary.y };
+
+          const updatedComponents = { ...s.graph.components } as CircuitGraph['components'];
+          const targets = s.interaction.dragSelection.length > 0 ? s.interaction.dragSelection : [primaryId];
+          targets.forEach(cid => {
+            const start = s.interaction.dragStartPositions[cid];
+            const comp = s.graph.components[cid];
+            if (!start || !comp) return;
+            updatedComponents[cid] = { ...comp, position: { x: start.x + delta.x, y: start.y + delta.y } } as any;
+          });
+
+          s.graph = { ...s.graph, components: updatedComponents };
         });
       },
 
       commitDrag: () => {
-        const { dragComponentId, dragStartPos } = get().interaction;
+        const { dragComponentId, dragStartPos, dragSelection, dragStartPositions } = get().interaction;
         if (!dragComponentId || !dragStartPos) { get().endDrag(); return; }
-        // The graph already has the new position from updateDrag.
-        // We push the pre-drag graph (reconstructed from dragStartPos) to history.
+
         const current = get().graph;
-        const comp = current.components[dragComponentId];
-        if (!comp) { get().endDrag(); return; }
-        // Build the pre-drag snapshot
-        const preGraph: CircuitGraph = {
-          ...current,
-          components: {
-            ...current.components,
-            [dragComponentId]: { ...comp, position: dragStartPos },
-          },
-        };
+        const preComponents = { ...current.components } as CircuitGraph['components'];
+        const targets = dragSelection.length > 0 ? dragSelection : [dragComponentId];
+        targets.forEach(cid => {
+          const start = dragStartPositions[cid];
+          const comp = preComponents[cid];
+          if (start && comp) {
+            preComponents[cid] = { ...comp, position: start } as any;
+          }
+        });
+
+        const preGraph: CircuitGraph = { ...current, components: preComponents };
         set(s => {
           pushHistory(s, preGraph);
           s.interaction.dragComponentId = null;
           s.interaction.dragStartPos = null;
+          s.interaction.dragSelection = [];
+          s.interaction.dragStartPositions = {};
         });
       },
 
@@ -531,6 +556,8 @@ export const useStore = create<CircuitStore>()(
         set(s => {
           s.interaction.dragComponentId = null;
           s.interaction.dragStartPos = null;
+          s.interaction.dragSelection = [];
+          s.interaction.dragStartPositions = {};
         });
       },
 

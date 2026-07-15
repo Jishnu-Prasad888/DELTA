@@ -361,6 +361,7 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
               {[
                 ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
                 ['Delete', 'Del'], ['Cancel / Esc', 'Esc'],
+                ['Duplicate', '⌘/Ctrl+D'],
                 ['Undo', '⌘Z'], ['Redo', '⌘Y'],
                 ['Backspace (wire)', '←'],
               ].map(([action, key]) => (
