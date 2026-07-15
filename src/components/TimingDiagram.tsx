@@ -60,6 +60,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
 
   const inputComponents = useMemo(() => Object.values(graph.components).filter(c => c.kind === 'INPUT'), [graph.components]);
   const [inputSearch, setInputSearch] = useState('');
+  const [dualView, setDualView] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -191,6 +192,111 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
 
   if (mode === "collapsed") return null;
 
+  const renderTimingBody = () => (
+    orderedTraces.length === 0 ? (
+      <div className="flex-1 flex items-center justify-center text-[11px] font-mono text-slate-700">
+        Run the simulation to see signals here.
+      </div>
+    ) : (
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-auto bg-[var(--panel-soft)] timing-scrollbar relative"
+      >
+        <div className="flex min-w-max">
+          {/* Sticky label column */}
+          <div
+            className="sticky left-0 z-10 bg-[var(--panel-soft)] border-r border-[var(--border)] flex-shrink-0"
+            style={{ width: LABEL_W }}
+          >
+            <div
+              style={{ height: HEADER_H }}
+              className="border-b border-[var(--border)] sticky top-0 bg-[var(--panel-soft)] z-20"
+            />
+
+            {orderedTraces.map((tr, index) => (
+              <div
+                key={tr.net_idx}
+                draggable
+                onDragStart={() => onDragStart(index)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => onDropRow(index)}
+                className="
+                  flex items-center px-2 gap-1.5
+                  border-b border-[var(--border)]
+                  bg-[var(--panel-soft)]
+                  cursor-move
+                  hover:bg-[var(--panel)]
+                  transition-colors
+                "
+                style={{ height: ROW_H }}
+              >
+                <div className="flex flex-col mr-1 text-[var(--muted)]">
+                  <button
+                    onClick={() => moveTrace(index, -1)}
+                    className="
+                      text-[8px]
+                      leading-none
+                      text-slate-600
+                      hover:text-slate-200
+                    "
+                    title="Move up"
+                  >
+                    ▲
+                  </button>
+
+                  <button
+                    onClick={() => moveTrace(index, 1)}
+                    className="
+                      text-[8px]
+                      leading-none
+                      text-slate-600
+                      hover:text-slate-200
+                    "
+                    title="Move down"
+                  >
+                    ▼
+                  </button>
+                </div>
+
+                <span
+                  className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
+                  style={{
+                    background:
+                      (tr as ColoredTrace).color ?? SIG_COLOR["wire"],
+                  }}
+                />
+
+                <span
+                  className="text-[11px] font-mono truncate text-[var(--text)]"
+                  title={tr.label}
+                >
+                  {tr.label}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex-1">
+            <svg
+              width={svgW}
+              height={svgH}
+              style={{
+                display: "block",
+                minWidth: svgW,
+              }}
+            >
+              <WaveformContent
+                traces={orderedTraces}
+                totalTicks={totalTicks}
+                svgW={svgW}
+              />
+            </svg>
+          </div>
+        </div>
+      </div>
+    )
+  );
+
   const timingContent = (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-2 px-4 py-2 bg-[var(--panel)] border-b border-[var(--border)] flex-shrink-0 select-none rounded-t-xl">
@@ -222,113 +328,34 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
             </>
           )}
 
+          <HeaderBtn
+            onClick={() => setDualView(v => !v)}
+            label={dualView ? 'Single view' : 'Split both'}
+            title="Show Timing and Inputs side by side"
+          />
+
           <HeaderBtn onClick={onClose} label="×" title="Close panel" />
         </div>
       </div>
 
-      {panelTab === 'timing' ? (
-        orderedTraces.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-[11px] font-mono text-slate-700">
-            Run the simulation to see signals here.
+      {dualView ? (
+        <div className="flex flex-1 min-h-0 border-t border-[var(--border)]">
+          <div className="flex-1 min-w-0 border-r border-[var(--border)] flex flex-col min-h-0">
+            {renderTimingBody()}
           </div>
-        ) : (
-          <div
-            ref={scrollRef}
-            className="flex-1 overflow-auto bg-[var(--panel-soft)] timing-scrollbar relative"
-          >
-            <div className="flex min-w-max">
-              {/* Sticky label column */}
-              <div
-                className="sticky left-0 z-10 bg-[var(--panel-soft)] border-r border-[var(--border)] flex-shrink-0"
-                style={{ width: LABEL_W }}
-              >
-                <div
-                  style={{ height: HEADER_H }}
-                  className="border-b border-[var(--border)] sticky top-0 bg-[var(--panel-soft)] z-20"
-                />
-
-                {orderedTraces.map((tr, index) => (
-                  <div
-                    key={tr.net_idx}
-                    draggable
-                    onDragStart={() => onDragStart(index)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => onDropRow(index)}
-                    className="
-                      flex items-center px-2 gap-1.5
-                      border-b border-[var(--border)]
-                      bg-[var(--panel-soft)]
-                      cursor-move
-                      hover:bg-[var(--panel)]
-                      transition-colors
-                    "
-                    style={{ height: ROW_H }}
-                  >
-                    <div className="flex flex-col mr-1 text-[var(--muted)]">
-                      <button
-                        onClick={() => moveTrace(index, -1)}
-                        className="
-                          text-[8px]
-                          leading-none
-                          text-slate-600
-                          hover:text-slate-200
-                        "
-                        title="Move up"
-                      >
-                        ▲
-                      </button>
-
-                      <button
-                        onClick={() => moveTrace(index, 1)}
-                        className="
-                          text-[8px]
-                          leading-none
-                          text-slate-600
-                          hover:text-slate-200
-                        "
-                        title="Move down"
-                      >
-                        ▼
-                      </button>
-                    </div>
-
-                    <span
-                      className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
-                      style={{
-                        background:
-                          (tr as ColoredTrace).color ?? SIG_COLOR["wire"],
-                      }}
-                    />
-
-                    <span
-                      className="text-[11px] font-mono truncate text-[var(--text)]"
-                      title={tr.label}
-                    >
-                      {tr.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex-1">
-                <svg
-                  width={svgW}
-                  height={svgH}
-                  style={{
-                    display: "block",
-                    minWidth: svgW,
-                  }}
-                >
-                  <WaveformContent
-                    traces={orderedTraces}
-                    totalTicks={totalTicks}
-                    svgW={svgW}
-                  />
-                </svg>
-              </div>
-            </div>
+          <div className="flex-1 min-w-0 flex flex-col min-h-0">
+            <InputsPanel
+              search={inputSearch}
+              setSearch={setInputSearch}
+              components={inputComponents}
+              pins={graph.pins as Record<string, any>}
+              overrides={inputOverrides}
+              setInput={setInput}
+            />
           </div>
-        )
+        </div>
+      ) : panelTab === 'timing' ? (
+        renderTimingBody()
       ) : (
         <InputsPanel
           search={inputSearch}
