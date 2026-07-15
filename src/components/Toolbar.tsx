@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  Activity,
   ChevronDown,
   Code2,
   Download,
@@ -57,6 +56,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
   const nextTheme = isDark ? 'light' : 'dark';
 
   const [showFileMenu, setShowFileMenu] = useState(false);
+  const [showWireMenu, setShowWireMenu] = useState(false);
 
   // ── Export: human-readable netlist (.circuit) ─────────────────────────────
 
@@ -122,16 +122,12 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
     setShowFileMenu(false);
   }, [loadGraph]);
 
-  const compCount = Object.keys(graph.components).length;
-  const wireCount = Object.keys(graph.wires).length;
-  const netCount  = Object.keys(graph.nets).length;
-
   const toolLabel =
     tool === 'wire' ? 'Wire' :
     tool === 'pan'  ? 'Pan'  : 'Select';
 
   return (
-    <header className="clay-panel mx-3 mt-3 mb-2 flex items-center h-14 px-3 sm:px-4 gap-2 sm:gap-3 flex-shrink-0 relative z-50">
+    <header className="clay-panel mx-3 mt-3 mb-2 flex flex-wrap items-center min-h-[3.5rem] px-3 sm:px-4 gap-2 sm:gap-3 relative z-50 overflow-x-auto">
 
       {/* ── Hamburger (mobile only) ─────────────────────────────────────────── */}
       <button
@@ -202,8 +198,8 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
 
       {/* ── Edit actions ───────────────────────────────────────────────────── */}
       <div className="flex gap-1 flex-shrink-0">
-        <ToolbarBtn onClick={undo}           label="Undo"   icon={<Undo2 size={15} />} title="Undo"   disabled={!canUndo} compact />
-        <ToolbarBtn onClick={redo}           label="Redo"   icon={<Redo2 size={15} />} title="Redo"   disabled={!canRedo} compact />
+        <ToolbarBtn onClick={undo}           label="Undo"   icon={<Undo2 size={15} />} title="Undo"   disabled={!canUndo} compact hideLabel />
+        <ToolbarBtn onClick={redo}           label="Redo"   icon={<Redo2 size={15} />} title="Redo"   disabled={!canRedo} compact hideLabel />
         <ToolbarBtn onClick={removeSelected} label="Delete" icon={<Eraser size={15} />} title="Delete" danger disabled={!hasSelection} compact />
       </div>
 
@@ -211,27 +207,47 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
       <ToolbarBtn onClick={onOpenCodeModal} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact />
 
       {/* ── Wire colour picker ─────────────────────────────────────────────── */}
-      <div className="hidden sm:flex items-center gap-2 flex-shrink-0 ml-1">
-        <div className="clay-chip">
-          <span className="text-[11px] text-[var(--muted)]">Wire</span>
-          <span className="w-3 h-3 rounded-full border border-[var(--border)]" style={{ background: wireColor }} />
-        </div>
-        <div className="flex items-center gap-1.5">
-          {WIRE_COLORS.map(({ hex, label }) => {
-            const active = wireColor === hex;
-            return (
-              <button
-                key={hex}
-                title={label}
-                onClick={() => setWireColor(hex)}
-                style={{ background: hex, boxShadow: active ? '0 8px 18px rgba(0,0,0,0.12), inset 0 1px 0 #fff' : 'var(--inset)' }}
-                className={`w-4 h-4 rounded-full transition-all duration-150 border border-[var(--border)] flex-shrink-0 ${
-                  active ? 'scale-110 ring-2 ring-[var(--border-strong)]' : 'opacity-70 hover:opacity-100 hover:scale-110'
-                }`}
-              />
-            );
-          })}
-        </div>
+      <div className="hidden sm:flex items-center relative flex-shrink-0 ml-1">
+        <button
+          onClick={() => setShowWireMenu(v => !v)}
+          title="Wire colour"
+          className="clay-button h-10 px-3 text-[12px] font-semibold"
+        >
+          <Palette size={15} />
+          <span className="text-[11px] font-semibold text-[var(--muted)]">Wire</span>
+          <span className="w-4 h-4 rounded-full border border-[var(--border)]" style={{ background: wireColor }} />
+          <ChevronDown size={14} className={`transition-transform ${showWireMenu ? 'rotate-180' : ''}`} />
+        </button>
+
+        {showWireMenu && (
+          <div
+            className="absolute top-full left-0 mt-2 z-50 w-56 clay-panel p-2"
+            onMouseLeave={() => setShowWireMenu(false)}
+          >
+            <div className="px-2 pb-2 text-[11px] font-semibold text-[var(--muted)] uppercase tracking-wide flex items-center gap-2">
+              <Palette size={13} /> Wire Colour
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {WIRE_COLORS.map(({ hex, label }) => {
+                const active = wireColor === hex;
+                return (
+                  <button
+                    key={hex}
+                    title={label}
+                    onClick={() => { setWireColor(hex); setShowWireMenu(false); }}
+                    style={{ background: hex }}
+                    className={`h-10 rounded-lg border border-[var(--border)] text-[11px] font-semibold flex items-center justify-between px-2 shadow-[var(--inset)] ${
+                      active ? 'ring-2 ring-[var(--border-strong)] scale-[1.01]' : 'opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <span className="text-[var(--text)] drop-shadow-sm">{label}</span>
+                    <span className="w-4 h-4 rounded-full border border-[var(--border)] bg-white/60 mix-blend-soft-light" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Active tool badge ──────────────────────────────────────────────── */}
@@ -266,12 +282,6 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
       {/* ── Sim controls ─────────────────────────────────────────────────---- */}
       <SimToolbar panelMode={panelMode} setPanelMode={setPanelMode} />
 
-      {/* ── Stats ─────────────────────────────────────────────────---------- */}
-      <div className="ml-auto hidden lg:flex items-center gap-2 text-[11px] font-semibold text-[var(--muted)] select-none flex-shrink-0">
-        <div className="clay-chip"><Activity size={14} /> {compCount} comp</div>
-        <div className="clay-chip"><Activity size={14} /> {wireCount} wires</div>
-        <div className="clay-chip"><Activity size={14} /> {netCount} nets</div>
-      </div>
     </header>
   );
 }
@@ -323,10 +333,10 @@ function ExportDropdown({
 // ─── Toolbar button ───────────────────────────────────────────────────────────
 
 function ToolbarBtn({
-  onClick, label, icon, danger, disabled, title, compact,
+  onClick, label, icon, danger, disabled, title, compact, hideLabel,
 }: {
   onClick: () => void; label: string; icon?: React.ReactNode;
-  danger?: boolean; disabled?: boolean; title?: string; compact?: boolean;
+  danger?: boolean; disabled?: boolean; title?: string; compact?: boolean; hideLabel?: boolean;
 }) {
   const dangerStyle = danger ? 'text-[var(--danger)]' : '';
   const sizing = compact ? 'h-10 px-3 py-2 text-[12px]' : 'h-10 px-3 sm:px-4 text-[12px]';
@@ -336,11 +346,16 @@ function ToolbarBtn({
       onClick={onClick}
       disabled={disabled}
       title={title ?? label}
+      aria-label={title ?? label}
       className={`clay-button whitespace-nowrap font-semibold ${sizing} ${dangerStyle} ${disabled ? 'opacity-45 cursor-not-allowed' : ''}`}
     >
       {icon}
-      <span className="hidden sm:inline">{label}</span>
-      <span className="sm:hidden">{label}</span>
+      {!hideLabel && (
+        <>
+          <span className="hidden sm:inline">{label}</span>
+          <span className="sm:hidden">{label}</span>
+        </>
+      )}
     </button>
   );
 }

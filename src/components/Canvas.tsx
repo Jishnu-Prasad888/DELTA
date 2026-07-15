@@ -1,4 +1,5 @@
 import React, { useRef, useCallback } from 'react';
+import { Activity } from 'lucide-react';
 import { useCircuitCanvas } from '../hooks/useCircuitCanvas';
 import { useStore } from '../store';
 import type { GateKind } from '../model/types';
@@ -11,6 +12,11 @@ export function Canvas() {
   const tool         = useStore(s => s.interaction.tool);
   const viewport     = useStore(s => s.interaction.viewport);
   const wireActive   = useStore(s => s.interaction.wireDraw.active);
+  const counts       = useStore(s => ({
+    components: Object.keys(s.graph.components).length,
+    wires:      Object.keys(s.graph.wires).length,
+    nets:       Object.keys(s.graph.nets).length,
+  }));
 
   const onDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -64,6 +70,7 @@ export function Canvas() {
         </div>
       )}
 
+      <CanvasStats counts={counts} />
       <ToolHint tool={tool} wireActive={wireActive} />
     </div>
   );
@@ -97,6 +104,27 @@ function ToolHint({ tool, wireActive }: { tool: string; wireActive: boolean }) {
     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-4 py-2 bg-[var(--panel)]/95 backdrop-blur rounded-full border border-[var(--border)] text-[11px] font-mono text-[var(--muted)] pointer-events-none select-none whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden text-ellipsis shadow-[var(--shadow)]">
       <span className="hidden sm:inline">{hint.full}</span>
       <span className="sm:hidden">{hint.short}</span>
+    </div>
+  );
+}
+
+function CanvasStats({ counts }: { counts: { components: number; wires: number; nets: number } }) {
+  const items = [
+    { label: 'Components', value: counts.components },
+    { label: 'Wires',      value: counts.wires },
+    { label: 'Nets',       value: counts.nets },
+  ];
+
+  return (
+    <div className="absolute bottom-3 left-3 flex flex-wrap gap-2 pointer-events-none max-w-[calc(100%-1.5rem)]">
+      {items.map(item => (
+        <div
+          key={item.label}
+          className="clay-chip text-[11px] font-semibold text-[var(--muted)] bg-[var(--panel)]/95 backdrop-blur border border-[var(--border)] pointer-events-auto"
+        >
+          <Activity size={13} /> {item.value} {item.label.toLowerCase()}
+        </div>
+      ))}
     </div>
   );
 }
