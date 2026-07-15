@@ -127,7 +127,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
     tool === 'pan'  ? 'Pan'  : 'Select';
 
   return (
-    <header className="clay-panel mx-3 mt-3 mb-2 flex flex-wrap items-center justify-center min-h-[3.5rem] px-3 sm:px-4 gap-2 sm:gap-3 relative z-50 overflow-x-auto">
+    <header className="clay-panel mx-3 mt-3 mb-2 flex flex-wrap items-center justify-center min-h-[3.5rem] px-2 sm:px-3 gap-1.5 sm:gap-2.5 relative z-50 overflow-x-auto">
 
       {/* ── Hamburger (mobile only) ─────────────────────────────────────────── */}
       <button
@@ -139,12 +139,14 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
       </button>
 
       {/* ── Brand ─────────────────────────────────────────────────────────── */}
-      <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--text)] select-none whitespace-nowrap flex-shrink-0">
-        ◈ DELTA
-      </span>
+      <div className="absolute left-3 sm:left-5 flex items-center gap-2 pr-4">
+        <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--text)] select-none whitespace-nowrap flex-shrink-0">
+          ◈ DELTA
+        </span>
+      </div>
 
       {/* ── File actions (desktop) ────────────────────────────────────────── */}
-      <div className="hidden sm:flex gap-2 flex-shrink-0">
+      <div className="hidden sm:flex gap-1.5 sm:gap-2 flex-shrink-0 min-w-0">
         <ToolbarBtn onClick={handleLoadExample} label="Example" icon={<Sparkles size={16} />} />
         <ToolbarBtn onClick={handleImport}      label="Import"  icon={<Upload size={16} />} />
 
@@ -200,23 +202,27 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
       <div className="flex gap-1 flex-shrink-0">
         <ToolbarBtn onClick={undo}           label="Undo"   icon={<Undo2 size={15} />} title="Undo"   disabled={!canUndo} compact hideLabel />
         <ToolbarBtn onClick={redo}           label="Redo"   icon={<Redo2 size={15} />} title="Redo"   disabled={!canRedo} compact hideLabel />
-        <ToolbarBtn onClick={removeSelected} label="Delete" icon={<Eraser size={15} />} title="Delete" danger disabled={!hasSelection} compact />
+        <ToolbarBtn onClick={removeSelected} label="Delete" icon={<Eraser size={15} />} title="Delete" danger disabled={!hasSelection} compact hideLabel />
       </div>
 
       {/* ── Code Editor ─────────────────────────────────────────────────────- */}
-      <ToolbarBtn onClick={onOpenCodeModal} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact />
+      <ToolbarBtn onClick={onOpenCodeModal} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact hideLabel />
 
       {/* ── Wire colour picker ─────────────────────────────────────────────── */}
-      <div className="hidden sm:flex items-center relative flex-shrink-0 ml-1">
+      <div className="hidden sm:flex items-center relative flex-shrink-0 ml-1 min-w-[120px]">
         <button
           onClick={() => setShowWireMenu(v => !v)}
           title="Wire colour"
-          className="clay-button h-10 px-3 text-[12px] font-semibold"
+          className="clay-button h-10 px-3 text-[12px] font-semibold min-w-[120px] justify-between"
         >
-          <Palette size={15} />
-          <span className="text-[11px] font-semibold text-[var(--muted)]">Wire</span>
-          <span className="w-4 h-4 rounded-full border border-[var(--border)]" style={{ background: wireColor }} />
-          <ChevronDown size={14} className={`transition-transform ${showWireMenu ? 'rotate-180' : ''}`} />
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Palette size={15} />
+            <span className="text-[11px] font-semibold text-[var(--muted)] truncate">Wire</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-4 h-4 rounded-full border border-[var(--border)]" style={{ background: wireColor }} />
+            <ChevronDown size={14} className={`transition-transform ${showWireMenu ? 'rotate-180' : ''}`} />
+          </div>
         </button>
 
         {showWireMenu && (
@@ -272,10 +278,9 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
           onClick={() => setTheme(nextTheme)}
           title={`Switch to ${nextTheme} mode`}
           aria-pressed={isDark}
-          className="clay-button px-3 py-2 h-10"
+          className="clay-button px-3 py-2 h-10 min-w-[44px] justify-center"
         >
           {isDark ? <MoonStar size={16} /> : <SunMedium size={16} />}
-          <span className="hidden xl:inline text-[11px] font-semibold">{isDark ? 'Dark' : 'Light'}</span>
         </button>
       </div>
 
@@ -347,7 +352,7 @@ function ToolbarBtn({
       disabled={disabled}
       title={title ?? label}
       aria-label={title ?? label}
-      className={`clay-button whitespace-nowrap font-semibold ${sizing} ${dangerStyle} ${disabled ? 'opacity-45 cursor-not-allowed' : ''}`}
+      className={`clay-button whitespace-nowrap font-semibold ${sizing} ${dangerStyle} ${disabled ? 'opacity-45 cursor-not-allowed' : ''} min-w-[44px] justify-center`}
     >
       {icon}
       {!hideLabel && (

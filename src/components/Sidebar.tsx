@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { Cable, Hand, MousePointer2 } from 'lucide-react';
 import type { GateKind } from '../model/types';
 import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent, registerCustomComponent } from '../model/types';
 import { useStore } from '../store';
@@ -196,7 +197,7 @@ export function Sidebar({ onClose }: SidebarProps) {
   const sections: Record<SidebarSectionId, { content: React.ReactNode; grow?: boolean }> = {
     tools: {
       content: (
-        <div className="clay-panel p-3">
+        <div className="clay-panel p-3 overflow-hidden">
           <button
             onClick={() => setExpandTools(v => !v)}
             className="flex w-full items-center justify-between text-[10px] font-mono text-[var(--muted)] hover:text-[var(--text)] uppercase tracking-widest mb-2 transition-colors"
@@ -205,23 +206,28 @@ export function Sidebar({ onClose }: SidebarProps) {
             <span className="text-[var(--text)]">{expandTools ? '▾' : '▸'}</span>
           </button>
           {expandTools && (
-            <div className="flex gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {([
-                { id: 'select', label: '↖ Select', key: 'V' },
-                { id: 'wire',   label: '⌇ Wire',   key: 'W' },
-                { id: 'pan',    label: '✥ Pan',    key: 'H' },
+                { id: 'select', label: 'Select', key: 'V', icon: <MousePointer2 size={18} /> },
+                { id: 'wire',   label: 'Wire',   key: 'W', icon: <Cable size={18} /> },
+                { id: 'pan',    label: 'Pan',    key: 'H', icon: <Hand size={18} /> },
               ] as const).map(tool => (
                 <button
                   key={tool.id}
-                  title={`${tool.id} (${tool.key})`}
+                  title={`${tool.label} (${tool.key})`}
                   onClick={() => handleToolClick(tool.id)}
-                  className={`flex-1 min-w-0 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-[11px] leading-tight font-mono capitalize transition-all border ${
+                  className={`group w-full py-2 rounded-xl text-[10px] leading-tight font-mono capitalize transition-all border whitespace-nowrap flex flex-col items-center gap-1 ${
                     activeTool === tool.id
                       ? 'bg-[var(--panel)] text-[var(--text)] border-[var(--border)] shadow-[var(--shadow)]'
                       : 'bg-[var(--panel-soft)] text-[var(--muted)] border-transparent hover:text-[var(--text)] hover:shadow-[var(--shadow)]'
                   }`}
                 >
-                  {tool.label}
+                  <span className="flex items-center justify-center w-7 h-7 rounded-lg">
+                    {tool.icon}
+                  </span>
+                  <span className="text-[10px] text-[var(--muted)] group-hover:text-[var(--text)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                    {tool.label}
+                  </span>
                 </button>
               ))}
             </div>
@@ -415,7 +421,7 @@ export function Sidebar({ onClose }: SidebarProps) {
         <aside
           ref={scrollRef}
           style={{ width: sidebarWidth }}
-          className="flex flex-col h-full min-h-0 bg-transparent flex-shrink-0 select-none overflow-y-auto relative p-2 md:p-3 gap-2"
+          className="flex flex-col h-full min-h-0 bg-transparent flex-shrink-0 select-none overflow-y-auto overflow-x-hidden relative p-2 md:p-3 gap-2"
         >
         <div
           onMouseDown={onDragStart}
