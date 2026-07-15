@@ -127,7 +127,7 @@ export function Toolbar({ panelMode, setPanelMode, sidebarOpen, onToggleSidebar,
     tool === 'pan'  ? 'Pan'  : 'Select';
 
   return (
-    <header className="clay-panel mx-3 mt-3 mb-2 flex flex-wrap items-center min-h-[3.5rem] px-3 sm:px-4 gap-2 sm:gap-3 relative z-50 overflow-x-auto">
+    <header className="clay-panel mx-3 mt-3 mb-2 flex flex-wrap items-center justify-center min-h-[3.5rem] px-3 sm:px-4 gap-2 sm:gap-3 relative z-50 overflow-x-auto">
 
       {/* ── Hamburger (mobile only) ─────────────────────────────────────────── */}
       <button

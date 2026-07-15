@@ -116,7 +116,7 @@ function CanvasStats({ counts }: { counts: { components: number; wires: number; 
   ];
 
   return (
-    <div className="absolute bottom-3 left-3 flex flex-wrap gap-2 pointer-events-none max-w-[calc(100%-1.5rem)]">
+    <div className="absolute bottom-3 right-3 flex flex-wrap gap-2 justify-end pointer-events-none max-w-[calc(100%-1.5rem)]">
       {items.map(item => (
         <div
           key={item.label}
