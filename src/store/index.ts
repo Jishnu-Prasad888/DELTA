@@ -6,7 +6,8 @@ import { enableMapSet } from 'immer';
 enableMapSet();
 
 import {
-  type CircuitGraph, type ComponentId, type PinId, type NetId,
+  type CircuitGraph, type Component, type Pin, type Net, type Wire,
+  type ComponentId, type PinId, type NetId,
   type WireId, type GateKind, type Vec2,
   emptyGraph, pinWorldPos,
 } from '../model/types';
@@ -14,7 +15,7 @@ import {
   addComponent, removeComponent, connectPins,
   addWireToNet, splitWire as splitWireOp,
 } from '../model/graph';
-import { genNetId } from '../model/ids';
+import { genNetId, genComponentId, genPinId, genWireId } from '../model/ids';
 
 export type ToolMode = 'select' | 'wire' | 'pan';
 
@@ -100,6 +101,7 @@ interface CircuitStore {
   resetGraph:          () => void;
   undo:                () => void;
   redo:                () => void;
+  duplicateSelected:   () => void;
   setWireColor:        (color: string) => void;
   theme:               'dark' | 'light';
   setTheme:            (theme: 'dark' | 'light') => void;
@@ -529,6 +531,149 @@ export const useStore = create<CircuitStore>()(
         set(s => {
           s.interaction.dragComponentId = null;
           s.interaction.dragStartPos = null;
+        });
+      },
+
+      // ── Duplicate selection ────────────────────────────────────────────────
+      duplicateSelected: () => {
+        const selectedCompIds = Array.from(get().selection.selectedComponentIds);
+        const selectedWireIds = Array.from(get().selection.selectedWireIds);
+        if (selectedCompIds.length === 0 && selectedWireIds.length === 0) return;
+
+        const SHIFT: Vec2 = { x: 1, y: 1 };
+        const prev = get().graph;
+        const g = get().graph;
+
+        const compMap = new Map<ComponentId, ComponentId>();
+        const pinMap  = new Map<PinId, PinId>();
+        const netMap  = new Map<NetId, NetId>();
+
+        const newComponents: Partial<Record<ComponentId, Component>> = {};
+        const newPins: Partial<Record<PinId, Pin>> = {};
+        const newWires: Partial<Record<WireId, Wire>> = {};
+        const newNets: Partial<Record<NetId, Net>> = {};
+        const newOrder: ComponentId[] = [];
+
+        const nextLabelFor = (base: string): string => {
+          const cleanBase = base.trim() || 'Comp';
+          let max = 0;
+          const consider = (c?: Component) => {
+            if (!c?.label) return;
+            if (c.label === cleanBase) { max = Math.max(max, 1); return; }
+            if (c.label.startsWith(`${cleanBase} `)) {
+              const n = parseInt(c.label.slice(cleanBase.length + 1), 10);
+              if (!isNaN(n)) max = Math.max(max, n);
+            }
+          };
+          Object.values(g.components).forEach(consider);
+          Object.values(newComponents).forEach(consider);
+          return `${cleanBase} ${max + 1}`;
+        };
+
+        const baseLabelFor = (comp: Component): string => {
+          if (comp.label) {
+            const stripped = comp.label.replace(/\s+\d+$/, '');
+            if (stripped.trim().length > 0) return stripped.trim();
+          }
+          if (comp.kind === 'INPUT') return 'IN';
+          if (comp.kind === 'OUTPUT') return 'OP';
+          return typeof comp.kind === 'string' ? comp.kind : 'Comp';
+        };
+
+        // Duplicate components first
+        for (const cid of selectedCompIds) {
+          const comp = g.components[cid];
+          if (!comp) continue;
+          const newCid = genComponentId();
+          compMap.set(cid, newCid);
+
+          const newPinIds: PinId[] = [];
+          for (const pid of comp.pinIds) {
+            const pin = g.pins[pid];
+            if (!pin) continue;
+            const newPid = genPinId();
+            pinMap.set(pid, newPid);
+            newPinIds.push(newPid);
+            newPins[newPid] = { ...pin, id: newPid, componentId: newCid, netId: null } as any;
+          }
+
+          newComponents[newCid] = {
+            ...comp,
+            id: newCid,
+            position: { x: comp.position.x + SHIFT.x, y: comp.position.y + SHIFT.y },
+            pinIds: newPinIds,
+            label: nextLabelFor(baseLabelFor(comp)),
+          } as any;
+          newOrder.push(newCid);
+        }
+
+        // Determine wires to copy: selected wires + wires connecting two selected components
+        const wiresToCopy = new Set<WireId>();
+        for (const wid of selectedWireIds) wiresToCopy.add(wid);
+        for (const wid in g.wires) {
+          const w = g.wires[wid as WireId];
+          if (!w) continue;
+          const fromComp = w.fromPin ? g.pins[w.fromPin]?.componentId : null;
+          const toComp   = w.toPin ? g.pins[w.toPin]?.componentId : null;
+          if (fromComp && toComp && compMap.has(fromComp) && compMap.has(toComp)) {
+            wiresToCopy.add(wid as WireId);
+          }
+        }
+
+        const ensureNet = (oldNetId: NetId): NetId => {
+          if (netMap.has(oldNetId)) return netMap.get(oldNetId)!;
+          const newNetId = genNetId();
+          netMap.set(oldNetId, newNetId);
+          newNets[newNetId] = { id: newNetId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' } as Net;
+          return newNetId;
+        };
+
+        const addPinToNewNet = (pinId: PinId, netId: NetId) => {
+          const net = newNets[netId];
+          if (!net) return;
+          if (!net.pinIds.includes(pinId)) net.pinIds = [...net.pinIds, pinId] as PinId[];
+          const pin = newPins[pinId];
+          if (pin) newPins[pinId] = { ...pin, netId };
+        };
+
+        for (const wid of wiresToCopy) {
+          const w = g.wires[wid];
+          if (!w) continue;
+
+          const newWid = genWireId();
+          const newFromPin = w.fromPin ? pinMap.get(w.fromPin) ?? null : null;
+          const newToPin   = w.toPin   ? pinMap.get(w.toPin)   ?? null : null;
+          const newNetId   = ensureNet(w.netId);
+
+          newWires[newWid] = {
+            ...w,
+            id: newWid,
+            netId: newNetId,
+            from: { x: w.from.x + SHIFT.x, y: w.from.y + SHIFT.y },
+            to:   { x: w.to.x   + SHIFT.x, y: w.to.y   + SHIFT.y },
+            fromPin: newFromPin,
+            toPin:   newToPin,
+          } as any;
+
+          newNets[newNetId].wireIds = [...newNets[newNetId].wireIds, newWid];
+          if (newFromPin) addPinToNewNet(newFromPin, newNetId);
+          if (newToPin)   addPinToNewNet(newToPin, newNetId);
+        }
+
+        const nextGraph: CircuitGraph = {
+          ...g,
+          components: { ...g.components, ...newComponents } as CircuitGraph['components'],
+          pins:       { ...g.pins,       ...newPins }       as CircuitGraph['pins'],
+          wires:      { ...g.wires,      ...newWires }      as CircuitGraph['wires'],
+          nets:       { ...g.nets,       ...newNets }       as CircuitGraph['nets'],
+          componentOrder: [...g.componentOrder, ...newOrder],
+        };
+
+        set(s => {
+          pushHistory(s, prev);
+          s.graph = nextGraph;
+          s.selection.selectedComponentIds = new Set(Object.keys(newComponents).map(id => id as ComponentId));
+          s.selection.selectedWireIds      = new Set(Object.keys(newWires).map(id => id as WireId));
         });
       },
 

@@ -167,6 +167,9 @@ function handleGlobalKeys(e: KeyboardEvent): void {
   if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) {
     e.preventDefault(); store.redo(); return;
   }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'd' || e.key === 'D')) {
+    e.preventDefault(); store.duplicateSelected(); return;
+  }
 
   switch (e.key) {
     case 'v': case 'V': store.setTool('select'); break;
