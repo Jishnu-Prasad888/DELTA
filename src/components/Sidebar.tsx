@@ -57,9 +57,11 @@ const BUILTIN_PALETTE: PaletteItem[] = [
 
 interface SidebarProps {
   onClose?: () => void;
+  onRequestDock?: (side: 'left' | 'right') => void;
+  onDockHover?: (side: 'left' | 'right' | null) => void;
 }
 
-export function Sidebar({ onClose }: SidebarProps) {
+export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
   const { setTool, interaction } = useStore(s => ({
     setTool: s.setTool,
     interaction: s.interaction,
@@ -83,6 +85,9 @@ export function Sidebar({ onClose }: SidebarProps) {
   const startXRef   = React.useRef(0);
   const startWRef   = React.useRef(208);
 
+  const dockDraggingRef = React.useRef(false);
+  const dockLastXRef    = React.useRef(0);
+
   const onDragStart = useCallback((e: React.MouseEvent) => {
     draggingRef.current = true;
     startXRef.current   = e.clientX;
@@ -90,20 +95,40 @@ export function Sidebar({ onClose }: SidebarProps) {
     e.preventDefault();
   }, [sidebarWidth]);
 
+  const onDockDragStart = useCallback((e: React.MouseEvent) => {
+    dockDraggingRef.current = true;
+    dockLastXRef.current    = e.clientX;
+    onDockHover?.(e.clientX < window.innerWidth / 2 ? 'left' : 'right');
+    e.preventDefault();
+  }, [onDockHover]);
+
   React.useEffect(() => {
     const onMove = (e: MouseEvent) => {
-      if (!draggingRef.current) return;
-      const delta = e.clientX - startXRef.current;
-      setSidebarWidth(Math.max(140, Math.min(400, startWRef.current + delta)));
+      if (draggingRef.current) {
+        const delta = e.clientX - startXRef.current;
+        setSidebarWidth(Math.max(140, Math.min(400, startWRef.current + delta)));
+      }
+      if (dockDraggingRef.current) {
+        dockLastXRef.current = e.clientX;
+        onDockHover?.(e.clientX < window.innerWidth / 2 ? 'left' : 'right');
+      }
     };
-    const onUp = () => { draggingRef.current = false; };
+    const onUp = () => {
+      if (dockDraggingRef.current && onRequestDock) {
+        const side = dockLastXRef.current < window.innerWidth / 2 ? 'left' : 'right';
+        onRequestDock(side);
+      }
+      onDockHover?.(null);
+      draggingRef.current = false;
+      dockDraggingRef.current = false;
+    };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup',   onUp);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup',   onUp);
     };
-  }, []);
+  }, [onRequestDock]);
 
   const handleDragStart = useCallback((e: React.DragEvent, kind: GateKind) => {
     e.dataTransfer.setData('application/x-logisim-component', kind);
@@ -423,6 +448,14 @@ export function Sidebar({ onClose }: SidebarProps) {
           style={{ width: sidebarWidth }}
           className="flex flex-col h-full min-h-0 bg-transparent flex-shrink-0 select-none overflow-y-auto overflow-x-hidden relative p-2 md:p-3 gap-2"
         >
+        {/* Drag handle for docking */}
+        <div
+          onMouseDown={onDockDragStart}
+          className="absolute -left-2 top-3 z-20 w-6 h-6 rounded-full bg-[var(--panel)] border border-[var(--border)] shadow-[var(--shadow)] flex items-center justify-center cursor-grab hover:scale-105 transition-transform"
+          title="Drag to dock left/right"
+        >
+          ::
+        </div>
         <div
           onMouseDown={onDragStart}
           className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#cfc2ff] z-10 transition-colors hidden md:block"

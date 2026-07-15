@@ -21,6 +21,8 @@ export function App() {
   const [codeEditorMode, setCodeEditorMode] = useState<'closed' | 'modal' | 'split'>('closed');
   const [codeSplitWidth, setCodeSplitWidth] = useState(520);
   const [collapsedPanel, setCollapsedPanel] = useState<'none' | 'canvas' | 'code'>('none');
+  const [sidebarSide, setSidebarSide] = useState<'left' | 'right'>('left');
+  const [dockPreview, setDockPreview] = useState<'left' | 'right' | null>(null);
   const draggingRef = useRef(false);
   const startYRef   = useRef(0);
   const startHRef   = useRef(DEFAULT_PANEL_H);
@@ -126,6 +128,13 @@ export function App() {
 
   return (
     <div className={`flex flex-col h-screen w-screen overflow-hidden text-[var(--text)] font-ui theme-${theme}`}>
+
+      {/* Dock preview overlay */}
+      {dockPreview && (
+        <div
+          className={`pointer-events-none fixed inset-y-0 ${dockPreview === 'left' ? 'left-0 w-20' : 'right-0 w-20'} bg-black/15 z-40 transition-all`}
+        />
+      )}
       {/* Pass panelMode state down into Toolbar via the dedicated export */}
       <Toolbar
         panelMode={panelMode}
@@ -145,19 +154,25 @@ export function App() {
               onClick={() => setSidebarOpen(false)}
             />
             {/* Drawer panel — only rendered/visible on mobile when open */}
-            <div className="fixed inset-y-0 left-0 top-10 z-30 md:hidden">
-              <Sidebar onClose={() => setSidebarOpen(false)} />
+            <div className={`fixed inset-y-0 ${sidebarSide === 'left' ? 'left-0' : 'right-0'} top-10 z-30 md:hidden`}>
+              <Sidebar
+                onClose={() => setSidebarOpen(false)}
+                onRequestDock={setSidebarSide}
+                onDockHover={setDockPreview}
+              />
             </div>
           </>
         )}
 
         {/* ── Desktop: sidebar as a normal in-flow flex column ──────────────── */}
-        <div className="hidden md:flex flex-shrink-0 h-full">
-          <Sidebar onClose={() => setSidebarOpen(false)} />
-        </div>
+        {sidebarSide === 'left' && (
+          <div className="hidden md:flex flex-shrink-0 h-full order-0">
+            <Sidebar onClose={() => setSidebarOpen(false)} onRequestDock={setSidebarSide} onDockHover={setDockPreview} />
+          </div>
+        )}
 
-        {/* Right column: Canvas + optional split panel */}
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        {/* Main column: Canvas + optional split panel */}
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden order-1">
           {/* Canvas / Code split area */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {showSplit ? (
@@ -236,6 +251,12 @@ export function App() {
             </div>
           )}
         </div>
+
+        {sidebarSide === 'right' && (
+          <div className="hidden md:flex flex-shrink-0 h-full order-2">
+            <Sidebar onClose={() => setSidebarOpen(false)} onRequestDock={setSidebarSide} onDockHover={setDockPreview} />
+          </div>
+        )}
       </div>
 
       {/* Modal timing diagram (rendered outside layout flow) */}
