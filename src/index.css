@@ -151,3 +151,28 @@
 .timing-scrollbar::-webkit-scrollbar-thumb:hover {
   filter: brightness(1.05);
 }
+
+/* Editor find highlight */
+.code-find-hit {
+  background: rgba(123, 131, 255, 0.25);
+  border-bottom: 1px solid rgba(123, 131, 255, 0.6);
+}
+
+/* Find bar horizontal scroll */
+.findbar-scroll::-webkit-scrollbar {
+  height: 10px;
+}
+.findbar-scroll::-webkit-scrollbar-track {
+  background: var(--panel-soft);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.findbar-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(145deg, var(--accent), var(--accent-2));
+  border-radius: 999px;
+  border: 1px solid var(--panel);
+  box-shadow: var(--shadow);
+}
+.findbar-scroll::-webkit-scrollbar-thumb:hover {
+  filter: brightness(1.05);
+}

@@ -561,6 +561,14 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
   const [monacoReady, setMonacoReady] = useState(false);
   const [wrap, setWrap] = useState<"on" | "off">("on");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [findBarOpen, setFindBarOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const [findMatches, setFindMatches] = useState(0);
+  const [findIndex, setFindIndex] = useState(0);
+  const [findDecorations, setFindDecorations] = useState<string[]>([]);
+  const findInputRef = useRef<HTMLInputElement>(null);
+  const [findCaseSensitive, setFindCaseSensitive] = useState(false);
 
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -709,6 +717,27 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
   const handleUndo = () => editorRef.current?.trigger("keyboard", "undo", null);
   const handleRedo = () => editorRef.current?.trigger("keyboard", "redo", null);
 
+  const runFind = useCallback(() => {
+    if (!editorRef.current || !monacoRef.current) return;
+    setFindBarOpen(true);
+    editorRef.current.focus();
+  }, []);
+
+  const runReplaceAll = useCallback(() => {
+    if (!editorRef.current || !monacoRef.current) return;
+    if (!findQuery) return;
+    if (!window.confirm(`Replace all occurrences of "${findQuery}"?`)) return;
+    const editor = editorRef.current;
+    const model = editor.getModel();
+    if (!model) return;
+    const matches = model.findMatches(findQuery, true, findCaseSensitive, false, null, false);
+    const edits = matches.map(m => ({ range: m.range, text: replaceQuery }));
+    editor.pushUndoStop();
+    model.pushEditOperations([], edits, () => null);
+    editor.pushUndoStop();
+    setFindBarOpen(true);
+  }, [findQuery, replaceQuery]);
+
   // ── Error panel actions ──────────────────────────────────────────────────
   const handleCopyError = useCallback(
     (id: string) => {
@@ -789,6 +818,51 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
       border: `1px solid ${errorPanelOpen ? theme.border : "transparent"}`,
     } as React.CSSProperties,
   };
+
+  useEffect(() => {
+    if (!findBarOpen) {
+      if (editorRef.current) {
+        const model = editorRef.current.getModel();
+        if (model && findDecorations.length > 0) {
+          model.deltaDecorations(findDecorations, []);
+          setFindDecorations([]);
+        }
+      }
+      setFindMatches(0);
+      setFindIndex(0);
+      return;
+    }
+    if (findBarOpen) {
+      requestAnimationFrame(() => findInputRef.current?.focus());
+    }
+    if (!editorRef.current || !findQuery) {
+      setFindMatches(0);
+      setFindIndex(0);
+      return;
+    }
+    const editor = editorRef.current;
+    const model = editor.getModel();
+    if (!model) return;
+    const matches = model.findMatches(findQuery, true, false, false, null, false);
+    setFindMatches(matches.length);
+
+    const newDecos = matches.map(m => ({
+      range: m.range,
+      options: {
+        inlineClassName: 'code-find-hit',
+      },
+    }));
+    const decoIds = model.deltaDecorations(findDecorations, newDecos as any);
+    setFindDecorations(decoIds);
+
+    const sel = editor.getSelection();
+    if (sel) {
+      const idx = matches.findIndex(m => m.range.equalsRange(sel));
+      setFindIndex(idx >= 0 ? idx + 1 : 0);
+    } else {
+      setFindIndex(matches.length > 0 ? 1 : 0);
+    }
+  }, [findBarOpen, findQuery, replaceQuery, findDecorations, findCaseSensitive]);
 
   const saveLabel =
     saveState === "saving"
@@ -929,6 +1003,16 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
                       {wrap === "on" ? "On" : "Off"}
                     </span>
                   </button>
+                  <button
+                    onClick={() => { setFindBarOpen(v => { const next = !v; if (!v) requestAnimationFrame(() => findInputRef.current?.focus()); return next; }); setSettingsOpen(false); }}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-xs font-mono transition-opacity hover:opacity-80"
+                    style={s.text}
+                  >
+                    <span>Find / Replace bar</span>
+                    <span className="text-[10px] font-semibold" style={s.textMuted}>
+                      {findBarOpen ? 'Open' : 'Closed'}
+                    </span>
+                  </button>
                   <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Theme</div>
                   {THEMES.map((t) => (
                     <button
@@ -947,6 +1031,15 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
                 </div>
               )}
             </div>
+
+            <button
+              onClick={() => { setFindBarOpen(true); requestAnimationFrame(() => findInputRef.current?.focus()); }}
+              title="Find / Replace"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+              style={s.btnIcon}
+            >
+              <SearchIcon />
+            </button>
           </div>
 
           {/* Right: save / collapse / close */}
@@ -955,9 +1048,106 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
 
         {/* ── Editor ─────────────────────────────────────────────────────── */}
         <div
-          className="flex-1 min-h-0 overflow-hidden"
+          className="flex-1 min-h-0 overflow-hidden relative"
           style={{ background: theme.bg }}
         >
+          {findBarOpen && (
+            <>
+              <div className="absolute bottom-[64px] right-2 z-20">
+                <span className="clay-chip text-[10px] font-mono">{findMatches} match{findMatches === 1 ? '' : 'es'}{findMatches > 0 ? ` · ${findIndex}/${findMatches}` : ''}</span>
+              </div>
+              <div
+                className="absolute bottom-0 left-0 right-0 z-20 px-2 py-2 flex flex-col gap-2 shadow-[var(--shadow)]"
+                style={{ background: theme.surface, borderTop: `1px solid ${theme.border}` }}
+              >
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 findbar-scroll">
+                  <input
+                    ref={findInputRef}
+                    value={findQuery}
+                    onChange={(e) => setFindQuery(e.target.value)}
+                    placeholder="Find"
+                    className="w-32 rounded px-2 py-1 text-[11px] font-mono outline-none flex-shrink-0"
+                    style={{
+                      background: theme.bg,
+                      border: `1px solid ${theme.border}`,
+                      color: theme.text,
+                    }}
+                  />
+                  <input
+                    value={replaceQuery}
+                    onChange={(e) => setReplaceQuery(e.target.value)}
+                    placeholder="Replace"
+                    className="w-32 rounded px-2 py-1 text-[11px] font-mono outline-none flex-shrink-0"
+                    style={{
+                      background: theme.bg,
+                      border: `1px solid ${theme.border}`,
+                      color: theme.text,
+                    }}
+                  />
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => { setFindBarOpen(true); runFind(); }}>Find</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => {
+                  if (!editorRef.current || !findQuery) return;
+                  const editor = editorRef.current;
+                  const model = editor.getModel();
+                  if (!model) return;
+                  const matches = model.findMatches(findQuery, true, findCaseSensitive, false, null, false);
+                  if (matches.length === 0) return;
+                  const sel = editor.getSelection();
+                  let idx = 0;
+                  if (sel) {
+                    const current = matches.findIndex(m => m.range.equalsRange(sel));
+                    idx = current >= 0 ? (current + 1) % matches.length : 0;
+                  }
+                  editor.revealRangeInCenter(matches[idx].range);
+                  editor.setSelection(matches[idx].range);
+                  setFindIndex(idx + 1);
+                }}>Next</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => {
+                  if (!editorRef.current || !findQuery) return;
+                  const editor = editorRef.current;
+                  const model = editor.getModel();
+                  if (!model) return;
+                  const matches = model.findMatches(findQuery, true, findCaseSensitive, false, null, false);
+                  if (matches.length === 0) return;
+                  const sel = editor.getSelection();
+                  let idx = matches.length - 1;
+                  if (sel) {
+                    const current = matches.findIndex(m => m.range.equalsRange(sel));
+                    idx = current >= 0 ? (current - 1 + matches.length) % matches.length : matches.length - 1;
+                  }
+                  editor.revealRangeInCenter(matches[idx].range);
+                  editor.setSelection(matches[idx].range);
+                  setFindIndex(idx + 1);
+                }}>Prev</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => {
+                  if (!editorRef.current || !findQuery) return;
+                  const editor = editorRef.current;
+                  const model = editor.getModel();
+                  if (!model) return;
+                  const sel = editor.getSelection();
+                  if (!sel || sel.isEmpty()) return;
+                  if (!window.confirm('Replace this occurrence?')) return;
+                  model.pushEditOperations([], [{ range: sel, text: replaceQuery }], () => null);
+                }}>Replace</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={runReplaceAll}>Replace All</button>
+                <button
+                  className={`clay-button h-7 px-2 text-[11px] flex-shrink-0 ${findCaseSensitive ? 'text-[var(--accent)]' : ''}`}
+                  title="Case sensitive"
+                  onClick={() => setFindCaseSensitive(v => !v)}
+                >
+                  aA
+                </button>
+                <button
+                  className="clay-button h-7 px-2 text-[11px] flex-shrink-0"
+                  onClick={() => { setFindBarOpen(false); }}
+                  title="Close find bar"
+                >
+                  <CloseIcon />
+                </button>
+                </div>
+              </div>
+            </>
+          )}
           <Editor
             height="100%"
             defaultLanguage="json"
@@ -1058,3 +1248,18 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
 
   return content;
 }
+const SearchIcon = () => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
