@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import Editor, { type Monaco } from "@monaco-editor/react";
 import { useStore } from "../store";
 import { serializeNetlist, deserializeNetlist } from "../model/netlist";
@@ -303,6 +304,21 @@ const PaletteIcon = () => (
     <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
   </svg>
 );
+const SettingsIcon = () => (
+  <svg
+    width="13"
+    height="13"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+  </svg>
+);
 const CheckIcon = () => (
   <svg
     width="11"
@@ -519,9 +535,13 @@ function ErrorPanel({
 interface CodeEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
+  mode?: "split";
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+  onMinWidthChange?: (width: number) => void;
 }
 
-export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
+export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = false, onToggleCollapse, onMinWidthChange }: CodeEditorModalProps) {
   const graph = useStore((s) => s.graph);
   const loadGraph = useStore((s) => s.loadGraph);
 
@@ -537,19 +557,54 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
   const [errorPanelOpen, setErrorPanelOpen] = useState(false);
 
   // Theme
-  const [activeTheme, setActiveTheme] = useState<ThemeId>("circuit-dark");
+  const [activeTheme, setActiveTheme] = useState<ThemeId>("soft-light");
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [monacoReady, setMonacoReady] = useState(false);
+  const [wrap, setWrap] = useState<"on" | "off">("on");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [findBarOpen, setFindBarOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const [findMatches, setFindMatches] = useState(0);
+  const [findIndex, setFindIndex] = useState(0);
+  const [findDecorations, setFindDecorations] = useState<string[]>([]);
+  const findInputRef = useRef<HTMLInputElement>(null);
+  const [findCaseSensitive, setFindCaseSensitive] = useState(false);
+  const [fontSize, setFontSize] = useState(13);
+  const [fontFamily, setFontFamily] = useState('"JetBrains Mono", "Fira Code", monospace');
+  const [toolbarMinWidth, setToolbarMinWidth] = useState<number>(360);
 
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
 
   const theme = THEMES.find((t) => t.id === activeTheme) ?? THEMES[0];
+
+  const measureToolbarWidth = useCallback(() => {
+    if (!headerRef.current || typeof document === "undefined") return;
+    const clone = headerRef.current.cloneNode(true) as HTMLDivElement;
+    clone.style.position = "absolute";
+    clone.style.visibility = "hidden";
+    clone.style.pointerEvents = "none";
+    clone.style.width = "max-content";
+    clone.style.minWidth = "max-content";
+    clone.style.left = "-9999px";
+    clone.style.top = "0";
+    clone.style.flex = "0 0 auto";
+
+    document.body.appendChild(clone);
+    const width = Math.ceil(clone.getBoundingClientRect().width);
+    document.body.removeChild(clone);
+
+    setToolbarMinWidth(width);
+    onMinWidthChange?.(width);
+  }, [onMinWidthChange]);
 
   // ── Graph → editor ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -571,7 +626,40 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
     }
   }, [isOpen]);
 
-  // ── Close theme menu on outside click ────────────────────────────────────
+  // ── Settings persistence ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = localStorage.getItem("delta-code-wordwrap");
+    if (saved === "off") setWrap("off");
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    localStorage.setItem("delta-code-wordwrap", wrap);
+  }, [wrap]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (!headerRef.current) return;
+
+    measureToolbarWidth();
+
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measureToolbarWidth) : null;
+    const headerEl = headerRef.current;
+
+    if (resizeObserver && headerEl) {
+      resizeObserver.observe(headerEl);
+    }
+
+    window.addEventListener("resize", measureToolbarWidth);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measureToolbarWidth);
+    };
+  }, [measureToolbarWidth, isOpen, collapsed]);
+
+  // ── Close menus on outside click ─────────────────────────────────────────
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (
@@ -580,23 +668,44 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
       ) {
         setThemeMenuOpen(false);
       }
+      if (
+        settingsMenuRef.current &&
+        !settingsMenuRef.current.contains(e.target as Node)
+      ) {
+        setSettingsOpen(false);
+      }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // ── Ctrl+S ───────────────────────────────────────────────────────────────
+  // ── Ctrl+S / find shortcuts ──────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         handleSave();
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFindBarOpen(true);
+        requestAnimationFrame(() => findInputRef.current?.focus());
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFindBarOpen(true);
+        requestAnimationFrame(() => findInputRef.current?.focus());
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [isOpen, code]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (editorRef.current) {
+      editorRef.current.updateOptions({ fontFamily, fontSize });
+    }
+  }, [fontFamily, fontSize]);
 
   // ── Monaco theme switch ──────────────────────────────────────────────────
   useEffect(() => {
@@ -669,6 +778,27 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
   const handleUndo = () => editorRef.current?.trigger("keyboard", "undo", null);
   const handleRedo = () => editorRef.current?.trigger("keyboard", "redo", null);
 
+  const runFind = useCallback(() => {
+    if (!editorRef.current || !monacoRef.current) return;
+    setFindBarOpen(true);
+    editorRef.current.focus();
+  }, []);
+
+  const runReplaceAll = useCallback(() => {
+    if (!editorRef.current || !monacoRef.current) return;
+    if (!findQuery) return;
+    if (!window.confirm(`Replace all occurrences of "${findQuery}"?`)) return;
+    const editor = editorRef.current;
+    const model = editor.getModel();
+    if (!model) return;
+    const matches = model.findMatches(findQuery, true, findCaseSensitive, false, null, false);
+    const edits = matches.map(m => ({ range: m.range, text: replaceQuery }));
+    editor.pushUndoStop();
+    model.pushEditOperations([], edits, () => null);
+    editor.pushUndoStop();
+    setFindBarOpen(true);
+  }, [findQuery, replaceQuery]);
+
   // ── Error panel actions ──────────────────────────────────────────────────
   const handleCopyError = useCallback(
     (id: string) => {
@@ -697,6 +827,9 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
   }, []);
 
   if (!isOpen) return null;
+
+  const isSplit = mode === "split";
+  const isCollapsed = collapsed;
 
   // ── Derived theme styles ─────────────────────────────────────────────────
   const s = {
@@ -747,6 +880,51 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
     } as React.CSSProperties,
   };
 
+  useEffect(() => {
+    if (!findBarOpen) {
+      if (editorRef.current) {
+        const model = editorRef.current.getModel();
+        if (model && findDecorations.length > 0) {
+          model.deltaDecorations(findDecorations, []);
+          setFindDecorations([]);
+        }
+      }
+      setFindMatches(0);
+      setFindIndex(0);
+      return;
+    }
+    if (findBarOpen) {
+      requestAnimationFrame(() => findInputRef.current?.focus());
+    }
+    if (!editorRef.current || !findQuery) {
+      setFindMatches(0);
+      setFindIndex(0);
+      return;
+    }
+    const editor = editorRef.current;
+    const model = editor.getModel();
+    if (!model) return;
+    const matches = model.findMatches(findQuery, true, false, false, null, false);
+    setFindMatches(matches.length);
+
+    const newDecos = matches.map(m => ({
+      range: m.range,
+      options: {
+        inlineClassName: 'code-find-hit',
+      },
+    }));
+    const decoIds = model.deltaDecorations(findDecorations, newDecos as any);
+    setFindDecorations(decoIds);
+
+    const sel = editor.getSelection();
+    if (sel) {
+      const idx = matches.findIndex(m => m.range.equalsRange(sel));
+      setFindIndex(idx >= 0 ? idx + 1 : 0);
+    } else {
+      setFindIndex(matches.length > 0 ? 1 : 0);
+    }
+  }, [findBarOpen, findQuery, replaceQuery, findDecorations, findCaseSensitive]);
+
   const saveLabel =
     saveState === "saving"
       ? "Saving..."
@@ -756,31 +934,75 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
           ? "Failed"
           : "Save";
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      style={s.overlay}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
-    >
+  const headerButtons = (
+    <div className="flex flex-nowrap items-center gap-2 min-w-0 flex-shrink-0 justify-end">
+      {isSplit && onToggleCollapse && (
+        <button
+          onClick={onToggleCollapse}
+          title={isCollapsed ? "Expand code" : "Collapse code"}
+          className="flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70"
+          style={s.btnSecondary}
+        >
+          {isCollapsed ? "Expand" : "Collapse"}
+        </button>
+      )}
+      <button
+        onClick={handleSave}
+        disabled={saveState === "saving"}
+        title="Save and apply  (Ctrl+S)"
+        className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 disabled:opacity-50"
+        style={s.btnPrimary}
+      >
+        <SaveIcon />
+        <span>{saveLabel}</span>
+      </button>
+      <button
+        onClick={handleClose}
+        title="Close"
+        className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+        style={s.btnSecondary}
+      >
+        <CloseIcon />
+      </button>
+    </div>
+  );
+
+  let content: React.ReactNode;
+
+  if (isCollapsed && isSplit) {
+    content = (
+      <div className="h-full w-full flex items-center justify-center bg-[var(--panel-soft)] border border-[var(--border)] rounded-xl">
+        <button
+          onClick={onToggleCollapse}
+          className="clay-button px-2 py-1 text-[10px]"
+          style={{ writingMode: 'vertical-rl' }}
+          title="Expand code editor"
+        >
+          Expand Code
+        </button>
+      </div>
+    );
+  } else {
+    content = (
       <div
-        className="flex flex-col rounded-xl shadow-2xl overflow-hidden"
+        className={`flex flex-col rounded-xl shadow-2xl overflow-hidden min-h-0 ${isSplit ? 'h-full' : ''}`}
         style={{
           ...s.modal,
-          width: "82%",
-          height: "84%",
-          minWidth: 480,
-          minHeight: 340,
+          width: "100%",
+          height: "100%",
+          maxHeight: undefined,
+          minHeight: undefined,
+          minWidth: toolbarMinWidth,
         }}
       >
-        {/* ── Header ─────────────────────────────────────────────────────── */}
-        <div
-          className="flex items-center justify-between px-4 py-2.5 shrink-0 gap-3"
-          style={s.header}
-        >
+      {/* ── Header ─────────────────────────────────────────────────────── */}
+      <div
+        className="flex flex-nowrap w-full gap-2 px-4 py-2.5 shrink-0 relative items-center"
+        ref={headerRef}
+        style={s.header}
+      >
           {/* Left: title + unsaved dot */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
             <span
               className="font-mono text-xs font-semibold tracking-wide truncate"
               style={s.text}
@@ -796,12 +1018,12 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
             )}
           </div>
 
-          {/* Center: undo / redo + theme */}
-          <div className="flex items-center gap-1">
+          {/* Center: undo / redo + theme (grows and shrinks) */}
+          <div className="flex flex-nowrap items-center justify-center gap-1 flex-1 min-w-0 overflow-hidden">
             <button
               onClick={handleUndo}
               title="Undo  (Ctrl+Z)"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
               style={s.btnIcon}
             >
               <UndoIcon />
@@ -809,38 +1031,99 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
             <button
               onClick={handleRedo}
               title="Redo  (Ctrl+Shift+Z)"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
               style={s.btnIcon}
             >
               <RedoIcon />
             </button>
 
-            <div className="w-px h-4 mx-1.5" style={s.divider} />
+            <div className="w-px h-4 mx-1.5 shrink-0" style={s.divider} />
 
-            {/* Theme picker */}
-            <div className="relative" ref={themeMenuRef}>
+            {/* Editor settings (includes word wrap + theme) */}
+            <div ref={settingsMenuRef} className="shrink-0">
               <button
-                onClick={() => setThemeMenuOpen((v) => !v)}
-                title="Switch theme"
-                className="flex items-center gap-1.5 px-2 h-7 rounded text-xs font-mono transition-opacity hover:opacity-70"
+                onClick={() => setSettingsOpen(v => !v)}
+                title="Editor settings"
+                className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
                 style={s.btnIcon}
               >
-                <PaletteIcon />
-                <span className="hidden sm:inline" style={s.textMuted}>
-                  {theme.label}
-                </span>
+                <SettingsIcon />
               </button>
-              {themeMenuOpen && (
+              {settingsOpen && (
                 <div
-                  className="absolute top-full left-0 mt-1.5 z-20 rounded-lg overflow-hidden shadow-xl py-1 min-w-[148px]"
-                  style={s.themeMenu}
+                  className="absolute top-full left-1/2 mt-1.5 z-30 rounded-lg overflow-hidden shadow-xl py-1 min-w-[200px]"
+                  style={{ ...s.themeMenu, transform: "translateX(-50%)" }}
                 >
+                  <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Editor</div>
+                  <button
+                    onClick={() => setWrap(w => w === "on" ? "off" : "on")}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-xs font-mono transition-opacity hover:opacity-80"
+                    style={s.text}
+                  >
+                    <span>Word wrap</span>
+                    <span className="text-[10px] font-semibold" style={s.textMuted}>
+                      {wrap === "on" ? "On" : "Off"}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => { setFindBarOpen(v => { const next = !v; if (!v) requestAnimationFrame(() => findInputRef.current?.focus()); return next; }); setSettingsOpen(false); }}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-xs font-mono transition-opacity hover:opacity-80"
+                    style={s.text}
+                  >
+                    <span>Find / Replace bar</span>
+                    <span className="text-[10px] font-semibold" style={s.textMuted}>
+                      {findBarOpen ? 'Open' : 'Closed'}
+                    </span>
+                  </button>
+                  <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Font</div>
+                  <div className="px-3 pb-2 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-mono" style={s.text}>
+                      <span>Size</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          className="clay-button h-7 px-2 text-[11px]"
+                          onClick={() => setFontSize(s => Math.max(10, s - 1))}
+                          disabled={fontSize <= 10}
+                        >
+                          -
+                        </button>
+                        <span className="px-2">{fontSize}</span>
+                        <button
+                          className="clay-button h-7 px-2 text-[11px]"
+                          onClick={() => setFontSize(s => Math.min(20, s + 1))}
+                          disabled={fontSize >= 20}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono" style={s.text}>
+                      <span>Family</span>
+                      <select
+                        value={fontFamily}
+                        onChange={(e) => setFontFamily(e.target.value)}
+                        className="bg-[var(--panel-soft)] border border-[var(--border)] rounded px-2 py-1 text-[11px] font-mono text-[var(--text)] outline-none focus:border-[var(--accent)] shadow-inner"
+                      >
+                        <option value='"JetBrains Mono", monospace'>JetBrains Mono</option>
+                        <option value='"IBM Plex Mono", monospace'>IBM Plex Mono</option>
+                        <option value='"Fira Code", monospace'>Fira Code</option>
+                        <option value='"Source Code Pro", monospace'>Source Code Pro</option>
+                        <option value='"Space Mono", monospace'>Space Mono</option>
+                        <option value='"Recursive", monospace'>Recursive</option>
+                        <option value='"PT Mono", monospace'>PT Mono</option>
+                        <option value='"Roboto Mono", monospace'>Roboto Mono</option>
+                        <option value='monospace'>Monospace</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Theme</div>
                   {THEMES.map((t) => (
                     <button
                       key={t.id}
                       onClick={() => {
                         setActiveTheme(t.id);
-                        setThemeMenuOpen(false);
+                        setSettingsOpen(false);
                       }}
                       className="w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-xs font-mono transition-opacity hover:opacity-80"
                       style={s.themeItem(t.id)}
@@ -852,24 +1135,43 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
                 </div>
               )}
             </div>
+
+            <button
+              onClick={() => { setFindBarOpen(true); requestAnimationFrame(() => findInputRef.current?.focus()); }}
+              title="Find / Replace"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
+              style={s.btnIcon}
+            >
+              <SearchIcon />
+            </button>
           </div>
 
-          {/* Right: save + close */}
-          <div className="flex items-center gap-2">
+          {/* Right: save / collapse / close */}
+          <div className="flex flex-nowrap items-center gap-2 shrink-0">
+            {isSplit && onToggleCollapse && (
+              <button
+                onClick={onToggleCollapse}
+                title={isCollapsed ? "Expand code" : "Collapse code"}
+                className="hidden sm:flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 shrink-0"
+                style={s.btnSecondary}
+              >
+                {isCollapsed ? "Expand" : "Collapse"}
+              </button>
+            )}
             <button
               onClick={handleSave}
               disabled={saveState === "saving"}
               title="Save and apply  (Ctrl+S)"
-              className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 disabled:opacity-50 shrink-0"
               style={s.btnPrimary}
             >
               <SaveIcon />
-              <span>{saveLabel}</span>
+              <span className="hidden sm:inline">{saveLabel}</span>
             </button>
             <button
               onClick={handleClose}
               title="Close"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
               style={s.btnSecondary}
             >
               <CloseIcon />
@@ -879,9 +1181,106 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
 
         {/* ── Editor ─────────────────────────────────────────────────────── */}
         <div
-          className="flex-1 overflow-hidden"
+          className="flex-1 min-h-0 overflow-hidden relative"
           style={{ background: theme.bg }}
         >
+          {findBarOpen && (
+            <>
+              <div className="absolute bottom-[64px] right-2 z-20">
+                <span className="clay-chip text-[10px] font-mono">{findMatches} match{findMatches === 1 ? '' : 'es'}{findMatches > 0 ? ` · ${findIndex}/${findMatches}` : ''}</span>
+              </div>
+              <div
+                className="absolute bottom-0 left-0 right-0 z-20 px-2 py-2 flex flex-col gap-2 shadow-[var(--shadow)]"
+                style={{ background: theme.surface, borderTop: `1px solid ${theme.border}` }}
+              >
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 findbar-scroll">
+                  <input
+                    ref={findInputRef}
+                    value={findQuery}
+                    onChange={(e) => setFindQuery(e.target.value)}
+                    placeholder="Find"
+                    className="w-32 rounded px-2 py-1 text-[11px] font-mono outline-none flex-shrink-0"
+                    style={{
+                      background: theme.bg,
+                      border: `1px solid ${theme.border}`,
+                      color: theme.text,
+                    }}
+                  />
+                  <input
+                    value={replaceQuery}
+                    onChange={(e) => setReplaceQuery(e.target.value)}
+                    placeholder="Replace"
+                    className="w-32 rounded px-2 py-1 text-[11px] font-mono outline-none flex-shrink-0"
+                    style={{
+                      background: theme.bg,
+                      border: `1px solid ${theme.border}`,
+                      color: theme.text,
+                    }}
+                  />
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => { setFindBarOpen(true); runFind(); }}>Find</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => {
+                  if (!editorRef.current || !findQuery) return;
+                  const editor = editorRef.current;
+                  const model = editor.getModel();
+                  if (!model) return;
+                  const matches = model.findMatches(findQuery, true, findCaseSensitive, false, null, false);
+                  if (matches.length === 0) return;
+                  const sel = editor.getSelection();
+                  let idx = 0;
+                  if (sel) {
+                    const current = matches.findIndex(m => m.range.equalsRange(sel));
+                    idx = current >= 0 ? (current + 1) % matches.length : 0;
+                  }
+                  editor.revealRangeInCenter(matches[idx].range);
+                  editor.setSelection(matches[idx].range);
+                  setFindIndex(idx + 1);
+                }}>Next</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => {
+                  if (!editorRef.current || !findQuery) return;
+                  const editor = editorRef.current;
+                  const model = editor.getModel();
+                  if (!model) return;
+                  const matches = model.findMatches(findQuery, true, findCaseSensitive, false, null, false);
+                  if (matches.length === 0) return;
+                  const sel = editor.getSelection();
+                  let idx = matches.length - 1;
+                  if (sel) {
+                    const current = matches.findIndex(m => m.range.equalsRange(sel));
+                    idx = current >= 0 ? (current - 1 + matches.length) % matches.length : matches.length - 1;
+                  }
+                  editor.revealRangeInCenter(matches[idx].range);
+                  editor.setSelection(matches[idx].range);
+                  setFindIndex(idx + 1);
+                }}>Prev</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={() => {
+                  if (!editorRef.current || !findQuery) return;
+                  const editor = editorRef.current;
+                  const model = editor.getModel();
+                  if (!model) return;
+                  const sel = editor.getSelection();
+                  if (!sel || sel.isEmpty()) return;
+                  if (!window.confirm('Replace this occurrence?')) return;
+                  model.pushEditOperations([], [{ range: sel, text: replaceQuery }], () => null);
+                }}>Replace</button>
+                <button className="clay-button h-7 px-2 text-[11px] flex-shrink-0" onClick={runReplaceAll}>Replace All</button>
+                <button
+                  className={`clay-button h-7 px-2 text-[11px] flex-shrink-0 ${findCaseSensitive ? 'text-[var(--accent)]' : ''}`}
+                  title="Case sensitive"
+                  onClick={() => setFindCaseSensitive(v => !v)}
+                >
+                  aA
+                </button>
+                <button
+                  className="clay-button h-7 px-2 text-[11px] flex-shrink-0"
+                  onClick={() => { setFindBarOpen(false); }}
+                  title="Close find bar"
+                >
+                  <CloseIcon />
+                </button>
+                </div>
+              </div>
+            </>
+          )}
           <Editor
             height="100%"
             defaultLanguage="json"
@@ -891,8 +1290,9 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
             theme={theme.monacoTheme}
             options={{
               minimap: { enabled: false },
-              fontSize: 13,
-              fontFamily: '"JetBrains Mono", "Fira Code", monospace',
+              fontSize: fontSize,
+              fontSize: fontSize,
+              fontFamily: fontFamily,
               fontLigatures: true,
               lineNumbers: "on",
               lineNumbersMinChars: 3,
@@ -900,7 +1300,7 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
               scrollBeyondLastLine: false,
               automaticLayout: true,
               tabSize: 2,
-              wordWrap: "on",
+              wordWrap: wrap,
               padding: { top: 12, bottom: 12 },
               renderLineHighlight: "gutter",
               cursorBlinking: "smooth",
@@ -977,6 +1377,23 @@ export function CodeEditorModal({ isOpen, onClose }: CodeEditorModalProps) {
           </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  }
+
+  return content;
 }
+const SearchIcon = () => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);

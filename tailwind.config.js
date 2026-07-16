@@ -3,16 +3,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        surface: '#0d0f14',
-        panel: '#12151c',
-        border: '#1e2330',
-        accent: '#3b82f6',
-        wire: '#22c55e',
-        highlight: '#f59e0b',
+        surface: '#f7f1ff',
+        panel: '#ffffff',
+        border: '#e4dcff',
+        accent: '#7b83ff',
+        wire: '#47b49d',
+        highlight: '#f6ad55',
       },
       fontFamily: {
         mono: ['"JetBrains Mono"', 'monospace'],
-        ui: ['"IBM Plex Sans"', 'sans-serif'],
+        ui: ['"Manrope"', 'sans-serif'],
       }
     }
   },

@@ -1,4 +1,5 @@
 import React, { useRef, useCallback } from 'react';
+import { Activity } from 'lucide-react';
 import { useCircuitCanvas } from '../hooks/useCircuitCanvas';
 import { useStore } from '../store';
 import type { GateKind } from '../model/types';
@@ -11,6 +12,11 @@ export function Canvas() {
   const tool         = useStore(s => s.interaction.tool);
   const viewport     = useStore(s => s.interaction.viewport);
   const wireActive   = useStore(s => s.interaction.wireDraw.active);
+  const counts       = useStore(s => ({
+    components: Object.keys(s.graph.components).length,
+    wires:      Object.keys(s.graph.wires).length,
+    nets:       Object.keys(s.graph.nets).length,
+  }));
 
   const onDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -44,7 +50,7 @@ export function Canvas() {
 
   return (
     <div
-      className={`relative w-full h-full flex-1 overflow-hidden bg-[#0d0f14] ${cursorClass}`}
+      className={`relative w-full h-full flex-1 overflow-hidden bg-transparent ${cursorClass}`}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDrop={onDrop}
@@ -57,13 +63,14 @@ export function Canvas() {
 
       {/* Wire drawing status bar */}
       {wireActive && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-green-900/80 border border-green-500/40 text-green-300 text-xs font-mono rounded-full backdrop-blur pointer-events-none select-none flex items-center gap-2 whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse inline-block flex-shrink-0" />
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-2 bg-[var(--panel)] border border-[var(--border)] text-[var(--text)] text-xs font-mono rounded-full backdrop-blur pointer-events-none select-none flex items-center gap-2 whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden shadow-[var(--shadow)]">
+          <span className="w-2 h-2 rounded-full bg-[var(--accent-2)] animate-pulse inline-block flex-shrink-0" />
           <span className="hidden sm:inline">Drawing wire — click pin or canvas to route · Right-click or Esc to cancel · Backspace to undo step</span>
           <span className="sm:hidden">Drawing wire · Esc to cancel</span>
         </div>
       )}
 
+      <CanvasStats counts={counts} />
       <ToolHint tool={tool} wireActive={wireActive} />
     </div>
   );
@@ -94,9 +101,30 @@ function ToolHint({ tool, wireActive }: { tool: string; wireActive: boolean }) {
   if (!hint) return null;
 
   return (
-    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-[#0d1117]/90 backdrop-blur rounded-full border border-[#1e2a3a] text-[10px] font-mono text-slate-500 pointer-events-none select-none whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden text-ellipsis">
+    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-4 py-2 bg-[var(--panel)]/95 backdrop-blur rounded-full border border-[var(--border)] text-[11px] font-mono text-[var(--muted)] pointer-events-none select-none whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden text-ellipsis shadow-[var(--shadow)]">
       <span className="hidden sm:inline">{hint.full}</span>
       <span className="sm:hidden">{hint.short}</span>
+    </div>
+  );
+}
+
+function CanvasStats({ counts }: { counts: { components: number; wires: number; nets: number } }) {
+  const items = [
+    { label: 'Components', value: counts.components },
+    { label: 'Wires',      value: counts.wires },
+    { label: 'Nets',       value: counts.nets },
+  ];
+
+  return (
+    <div className="absolute bottom-3 right-3 flex flex-wrap gap-2 justify-end pointer-events-none max-w-[calc(100%-1.5rem)]">
+      {items.map(item => (
+        <div
+          key={item.label}
+          className="clay-chip text-[11px] font-semibold text-[var(--muted)] bg-[var(--panel)]/95 backdrop-blur border border-[var(--border)] pointer-events-auto"
+        >
+          <Activity size={13} /> {item.value} {item.label.toLowerCase()}
+        </div>
+      ))}
     </div>
   );
 }

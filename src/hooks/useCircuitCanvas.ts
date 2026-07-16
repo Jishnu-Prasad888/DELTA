@@ -8,12 +8,14 @@ import { useSimStore } from '../store/simStore';
 export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) {
   const rendererRef = useRef<CircuitRenderer | null>(null);
   const toolMgrRef  = useRef<ToolManager | null>(null);
+  const resizeRaf   = useRef<number | null>(null);
+  const lastSize    = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const renderer = new CircuitRenderer(canvas);
+    const renderer = new CircuitRenderer(canvas, useStore.getState().theme);
     rendererRef.current = renderer;
     renderer.resize();
     renderer.markAllDirty();
@@ -67,6 +69,10 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       if (state.wireColor !== prev.wireColor) {
         renderer.setWireColor(state.wireColor);
       }
+
+      if (state.theme !== prev.theme) {
+        renderer.setTheme(state.theme);
+      }
     });
 
     const unsubSim = useSimStore.subscribe((state, prev) => {
@@ -109,8 +115,27 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     canvas.addEventListener('contextmenu',   onContextMenu);
     window.addEventListener('keydown',       onKey);
 
-    const ro = new ResizeObserver(() => renderer.resize());
+    const queueResize = () => {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const w = parent.clientWidth;
+      const h = parent.clientHeight;
+      // Skip zero-size events (can fire mid-layout) to avoid clearing canvas
+      if (w === 0 || h === 0) return;
+      if (w === lastSize.current.w && h === lastSize.current.h) return;
+      lastSize.current = { w, h };
+      if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
+      resizeRaf.current = requestAnimationFrame(() => {
+        renderer.resize(w, h);
+        resizeRaf.current = null;
+      });
+    };
+
+    const ro = new ResizeObserver(() => queueResize());
     ro.observe(canvas.parentElement!);
+
+    // Prime size once in case observer fires late
+    queueResize();
 
     return () => {
       unsub();
@@ -123,6 +148,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       canvas.removeEventListener('contextmenu',   onContextMenu);
       window.removeEventListener('keydown',       onKey);
       ro.disconnect();
+      if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
       renderer.destroy();
       rendererRef.current = null;
     };
@@ -140,6 +166,9 @@ function handleGlobalKeys(e: KeyboardEvent): void {
   }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) {
     e.preventDefault(); store.redo(); return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'd' || e.key === 'D')) {
+    e.preventDefault(); store.duplicateSelected(); return;
   }
 
   switch (e.key) {
