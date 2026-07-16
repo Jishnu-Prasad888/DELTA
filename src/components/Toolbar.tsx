@@ -24,6 +24,7 @@ import { EXAMPLE_CIRCUIT } from '../model/example';
 import { SimToolbar } from './SimToolbar';
 import type { PanelMode } from './TimingDiagram';
 import { AddComponentModal } from './AddComponentModal';
+import { ShortcutsModal } from './ShortcutsModal';
 
 interface Props {
   panelMode:       PanelMode;
@@ -369,37 +370,4 @@ function MenuSubItem({ label, onClick }: { label: string; onClick: () => void })
 
 function MenuDivider() {
   return <div className="border-t border-[var(--border)] my-1" />;
-}
-
-function ShortcutsModal({ onClose }: { onClose: () => void }) {
-  const shortcuts: [string, string][] = [
-    ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
-    ['Delete', 'Del'], ['Cancel', 'Esc'],
-    ['Duplicate', 'Ctrl/Cmd+D'],
-    ['Undo', 'Ctrl/Cmd+Z'], ['Redo', 'Ctrl+Shift+Z / Ctrl+Y'],
-    ['Backspace (wire)', '←'],
-  ];
-
-  return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center px-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="clay-panel p-4 w-full max-w-md relative">
-        <button
-          onClick={onClose}
-          className="absolute top-3 right-3 clay-button px-2 py-1 text-[11px]"
-          title="Close"
-        >
-          <X size={14} />
-        </button>
-        <h3 className="text-sm font-semibold mb-3">Keyboard Shortcuts</h3>
-        <div className="grid grid-cols-1 gap-1.5">
-          {shortcuts.map(([label, key]) => (
-            <div key={label} className="flex items-center justify-between text-[11px] font-mono text-[var(--muted)]">
-              <span>{label}</span>
-              <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--panel-soft)] text-[var(--text)]">{key}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
 }
