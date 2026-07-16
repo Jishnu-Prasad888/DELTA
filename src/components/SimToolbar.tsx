@@ -65,8 +65,10 @@ export function SimToolbar({ panelMode, setPanelMode, panelTab, setPanelTab }: P
     const next: Record<PanelMode, PanelMode> = {
       split: 'modal', modal: 'collapsed', collapsed: 'split',
     };
-    setPanelMode(next[panelMode]);
-  }, [panelMode, setPanelMode]);
+    const target = next[panelMode];
+    if (target !== 'collapsed') setPanelTab('timing');
+    setPanelMode(target);
+  }, [panelMode, setPanelMode, setPanelTab]);
 
   return (
     <div className="flex items-center gap-1 relative">
