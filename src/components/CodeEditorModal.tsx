@@ -569,6 +569,8 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
   const [findDecorations, setFindDecorations] = useState<string[]>([]);
   const findInputRef = useRef<HTMLInputElement>(null);
   const [findCaseSensitive, setFindCaseSensitive] = useState(false);
+  const [fontSize, setFontSize] = useState(13);
+  const [fontFamily, setFontFamily] = useState('"JetBrains Mono", "Fira Code", monospace');
 
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -633,7 +635,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // ── Ctrl+S ───────────────────────────────────────────────────────────────
+  // ── Ctrl+S / find shortcuts ──────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
@@ -652,7 +654,14 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [isOpen, code]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (editorRef.current) {
+      editorRef.current.updateOptions({ fontFamily, fontSize });
+    }
+  }, [fontFamily, fontSize]);
 
   // ── Monaco theme switch ──────────────────────────────────────────────────
   useEffect(() => {
@@ -1021,6 +1030,48 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
                       {findBarOpen ? 'Open' : 'Closed'}
                     </span>
                   </button>
+                  <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Font</div>
+                  <div className="px-3 pb-2 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-mono" style={s.text}>
+                      <span>Size</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          className="clay-button h-7 px-2 text-[11px]"
+                          onClick={() => setFontSize(s => Math.max(10, s - 1))}
+                          disabled={fontSize <= 10}
+                        >
+                          -
+                        </button>
+                        <span className="px-2">{fontSize}</span>
+                        <button
+                          className="clay-button h-7 px-2 text-[11px]"
+                          onClick={() => setFontSize(s => Math.min(20, s + 1))}
+                          disabled={fontSize >= 20}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono" style={s.text}>
+                      <span>Family</span>
+                      <select
+                        value={fontFamily}
+                        onChange={(e) => setFontFamily(e.target.value)}
+                        className="bg-[var(--panel-soft)] border border-[var(--border)] rounded px-2 py-1 text-[11px] font-mono text-[var(--text)] outline-none focus:border-[var(--accent)] shadow-inner"
+                      >
+                        <option value='"JetBrains Mono", monospace'>JetBrains Mono</option>
+                        <option value='"IBM Plex Mono", monospace'>IBM Plex Mono</option>
+                        <option value='"Fira Code", monospace'>Fira Code</option>
+                        <option value='"Source Code Pro", monospace'>Source Code Pro</option>
+                        <option value='"Space Mono", monospace'>Space Mono</option>
+                        <option value='"Recursive", monospace'>Recursive</option>
+                        <option value='"PT Mono", monospace'>PT Mono</option>
+                        <option value='"Roboto Mono", monospace'>Roboto Mono</option>
+                        <option value='monospace'>Monospace</option>
+                      </select>
+                    </div>
+                  </div>
+
                   <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Theme</div>
                   {THEMES.map((t) => (
                     <button
@@ -1165,8 +1216,9 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
             theme={theme.monacoTheme}
             options={{
               minimap: { enabled: false },
-              fontSize: 13,
-              fontFamily: '"JetBrains Mono", "Fira Code", monospace',
+              fontSize: fontSize,
+              fontSize: fontSize,
+              fontFamily: fontFamily,
               fontLigatures: true,
               lineNumbers: "on",
               lineNumbersMinChars: 3,
