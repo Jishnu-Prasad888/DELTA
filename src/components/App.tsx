@@ -20,6 +20,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [codeEditorMode, setCodeEditorMode] = useState<'closed' | 'modal' | 'split'>('split');
   const [codeSplitWidth, setCodeSplitWidth] = useState(520);
+  const [codeMinWidth, setCodeMinWidth] = useState(360);
   const [collapsedPanel, setCollapsedPanel] = useState<'none' | 'canvas' | 'code'>('none');
   const [sidebarSide, setSidebarSide] = useState<'left' | 'right'>('left');
   const [dockPreview, setDockPreview] = useState<'left' | 'right' | null>(null);
@@ -30,6 +31,7 @@ export function App() {
   const splitDraggingRef = useRef(false);
   const splitStartXRef   = useRef(0);
   const splitStartWRef   = useRef(520);
+  const codeMinWidthRef  = useRef(360);
 
   // Expose panelMode setter upward so Toolbar can call it
   // We pass it via context-free prop drilling through Toolbar
@@ -62,10 +64,21 @@ export function App() {
 
   // Drag-to-resize code split panel
   useEffect(() => {
+    codeMinWidthRef.current = codeMinWidth;
+    setCodeSplitWidth(w => Math.max(codeMinWidth, w));
+  }, [codeMinWidth]);
+
+  useEffect(() => {
     const onMove = (e: MouseEvent) => {
       if (!splitDraggingRef.current) return;
       const delta = splitStartXRef.current - e.clientX;
-      const next = Math.max(320, Math.min(Math.min(window.innerWidth - 260, 1100), splitStartWRef.current + delta));
+      const next = Math.max(
+        codeMinWidthRef.current,
+        Math.min(
+          Math.min(window.innerWidth - 260, 1100),
+          splitStartWRef.current + delta
+        ),
+      );
       setCodeSplitWidth(next);
     };
     const onUp = () => { splitDraggingRef.current = false; };
@@ -221,8 +234,8 @@ export function App() {
                   className="relative min-h-0"
                   style={{
                     flex: codeCollapsed ? '0 0 52px' : (canvasCollapsed ? '1 1 100%' : undefined),
-                    width: codeCollapsed ? 52 : (canvasCollapsed ? '100%' as any : codeSplitWidth),
-                    minWidth: codeCollapsed ? 52 : 320,
+                    width: codeCollapsed ? 52 : (canvasCollapsed ? '100%' as any : Math.max(codeMinWidth, codeSplitWidth)),
+                    minWidth: codeCollapsed ? 52 : codeMinWidth,
                     maxWidth: codeCollapsed ? 52 : (canvasCollapsed ? '100%' : '70vw'),
                   }}
                 >
@@ -233,6 +246,7 @@ export function App() {
                     onRequestSplit={openCodeSplit}
                     collapsed={codeCollapsed}
                     onToggleCollapse={() => toggleCollapse('code')}
+                    onMinWidthChange={setCodeMinWidth}
                   />
                 </div>
               </div>

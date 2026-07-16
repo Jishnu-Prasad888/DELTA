@@ -538,9 +538,10 @@ interface CodeEditorModalProps {
   mode?: "split";
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  onMinWidthChange?: (width: number) => void;
 }
 
-export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = false, onToggleCollapse }: CodeEditorModalProps) {
+export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = false, onToggleCollapse, onMinWidthChange }: CodeEditorModalProps) {
   const graph = useStore((s) => s.graph);
   const loadGraph = useStore((s) => s.loadGraph);
 
@@ -571,17 +572,39 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
   const [findCaseSensitive, setFindCaseSensitive] = useState(false);
   const [fontSize, setFontSize] = useState(13);
   const [fontFamily, setFontFamily] = useState('"JetBrains Mono", "Fira Code", monospace');
+  const [toolbarMinWidth, setToolbarMinWidth] = useState<number>(360);
 
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
 
   const theme = THEMES.find((t) => t.id === activeTheme) ?? THEMES[0];
+
+  const measureToolbarWidth = useCallback(() => {
+    if (!headerRef.current || typeof document === "undefined") return;
+    const clone = headerRef.current.cloneNode(true) as HTMLDivElement;
+    clone.style.position = "absolute";
+    clone.style.visibility = "hidden";
+    clone.style.pointerEvents = "none";
+    clone.style.width = "max-content";
+    clone.style.minWidth = "max-content";
+    clone.style.left = "-9999px";
+    clone.style.top = "0";
+    clone.style.flex = "0 0 auto";
+
+    document.body.appendChild(clone);
+    const width = Math.ceil(clone.getBoundingClientRect().width);
+    document.body.removeChild(clone);
+
+    setToolbarMinWidth(width);
+    onMinWidthChange?.(width);
+  }, [onMinWidthChange]);
 
   // ── Graph → editor ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -614,6 +637,27 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     if (typeof window === "undefined") return;
     localStorage.setItem("delta-code-wordwrap", wrap);
   }, [wrap]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (!headerRef.current) return;
+
+    measureToolbarWidth();
+
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measureToolbarWidth) : null;
+    const headerEl = headerRef.current;
+
+    if (resizeObserver && headerEl) {
+      resizeObserver.observe(headerEl);
+    }
+
+    window.addEventListener("resize", measureToolbarWidth);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measureToolbarWidth);
+    };
+  }, [measureToolbarWidth, isOpen, collapsed]);
 
   // ── Close menus on outside click ─────────────────────────────────────────
   useEffect(() => {
@@ -891,7 +935,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
           : "Save";
 
   const headerButtons = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-nowrap items-center gap-2 min-w-0 flex-shrink-0 justify-end">
       {isSplit && onToggleCollapse && (
         <button
           onClick={onToggleCollapse}
@@ -947,17 +991,18 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
           width: "100%",
           height: "100%",
           maxHeight: undefined,
-          minWidth: undefined,
           minHeight: undefined,
+          minWidth: toolbarMinWidth,
         }}
       >
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <div
-        className="flex items-center justify-between px-4 py-2.5 shrink-0 gap-3"
+        className="flex flex-nowrap w-full gap-2 px-4 py-2.5 shrink-0 relative items-center"
+        ref={headerRef}
         style={s.header}
       >
           {/* Left: title + unsaved dot */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
             <span
               className="font-mono text-xs font-semibold tracking-wide truncate"
               style={s.text}
@@ -973,12 +1018,12 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
             )}
           </div>
 
-          {/* Center: undo / redo + theme */}
-          <div className="flex items-center gap-1">
+          {/* Center: undo / redo + theme (grows and shrinks) */}
+          <div className="flex flex-nowrap items-center justify-center gap-1 flex-1 min-w-0 overflow-hidden">
             <button
               onClick={handleUndo}
               title="Undo  (Ctrl+Z)"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
               style={s.btnIcon}
             >
               <UndoIcon />
@@ -986,16 +1031,16 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
             <button
               onClick={handleRedo}
               title="Redo  (Ctrl+Shift+Z)"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
               style={s.btnIcon}
             >
               <RedoIcon />
             </button>
 
-            <div className="w-px h-4 mx-1.5" style={s.divider} />
+            <div className="w-px h-4 mx-1.5 shrink-0" style={s.divider} />
 
             {/* Editor settings (includes word wrap + theme) */}
-            <div className="relative" ref={settingsMenuRef}>
+            <div ref={settingsMenuRef} className="shrink-0">
               <button
                 onClick={() => setSettingsOpen(v => !v)}
                 title="Editor settings"
@@ -1006,8 +1051,8 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
               </button>
               {settingsOpen && (
                 <div
-                  className="absolute top-full right-0 mt-1.5 z-30 rounded-lg overflow-hidden shadow-xl py-1 min-w-[200px]"
-                  style={s.themeMenu}
+                  className="absolute top-full left-1/2 mt-1.5 z-30 rounded-lg overflow-hidden shadow-xl py-1 min-w-[200px]"
+                  style={{ ...s.themeMenu, transform: "translateX(-50%)" }}
                 >
                   <div className="px-3 py-1 text-[10px] font-mono" style={s.textMuted}>Editor</div>
                   <button
@@ -1094,7 +1139,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
             <button
               onClick={() => { setFindBarOpen(true); requestAnimationFrame(() => findInputRef.current?.focus()); }}
               title="Find / Replace"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
               style={s.btnIcon}
             >
               <SearchIcon />
@@ -1102,7 +1147,36 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
           </div>
 
           {/* Right: save / collapse / close */}
-          {headerButtons}
+          <div className="flex flex-nowrap items-center gap-2 shrink-0">
+            {isSplit && onToggleCollapse && (
+              <button
+                onClick={onToggleCollapse}
+                title={isCollapsed ? "Expand code" : "Collapse code"}
+                className="hidden sm:flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 shrink-0"
+                style={s.btnSecondary}
+              >
+                {isCollapsed ? "Expand" : "Collapse"}
+              </button>
+            )}
+            <button
+              onClick={handleSave}
+              disabled={saveState === "saving"}
+              title="Save and apply  (Ctrl+S)"
+              className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70 disabled:opacity-50 shrink-0"
+              style={s.btnPrimary}
+            >
+              <SaveIcon />
+              <span className="hidden sm:inline">{saveLabel}</span>
+            </button>
+            <button
+              onClick={handleClose}
+              title="Close"
+              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
+              style={s.btnSecondary}
+            >
+              <CloseIcon />
+            </button>
+          </div>
         </div>
 
         {/* ── Editor ─────────────────────────────────────────────────────── */}
