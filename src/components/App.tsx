@@ -18,7 +18,7 @@ export function App() {
   const [panelMode, setPanelMode]   = useState<PanelMode>('collapsed');
   const [panelH,    setPanelH]      = useState(DEFAULT_PANEL_H);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [codeEditorMode, setCodeEditorMode] = useState<'closed' | 'modal' | 'split'>('closed');
+  const [codeEditorMode, setCodeEditorMode] = useState<'closed' | 'modal' | 'split'>('split');
   const [codeSplitWidth, setCodeSplitWidth] = useState(520);
   const [collapsedPanel, setCollapsedPanel] = useState<'none' | 'canvas' | 'code'>('none');
   const [sidebarSide, setSidebarSide] = useState<'left' | 'right'>('left');
@@ -111,10 +111,6 @@ export function App() {
     if (panel === 'canvas') setCodeEditorMode('split');
   }, []);
 
-  const openCodeModal = useCallback(() => {
-    setCodeEditorMode('modal');
-  }, []);
-
   const openCodeSplit = useCallback(() => {
     setCodeEditorMode('split');
     setCollapsedPanel('none');
@@ -145,7 +141,7 @@ export function App() {
         setPanelTab={setPanelTab}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen(v => !v)}
-        onOpenCodeModal={openCodeModal}
+        onOpenCodeModal={openCodeSplit}
       />
 
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
@@ -285,14 +281,7 @@ export function App() {
       )}
 
       {/* Modal code editor */}
-      {codeEditorMode === 'modal' && (
-        <CodeEditorModal
-          mode="modal"
-          isOpen
-          onClose={closeCodeEditor}
-          onRequestSplit={openCodeSplit}
-        />
-      )}
+      {/* Modal code editor removed; split is default */}
     </div>
   );
 }

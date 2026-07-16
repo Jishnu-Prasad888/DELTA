@@ -200,6 +200,7 @@ export function Toolbar({ panelMode, setPanelMode, panelTab, setPanelTab, sideba
       <div className="flex gap-1 flex-shrink-0">
         <ToolbarBtn onClick={undo}           label="Undo"   icon={<Undo2 size={15} />} title="Undo"   disabled={!canUndo} compact hideLabel />
         <ToolbarBtn onClick={redo}           label="Redo"   icon={<Redo2 size={15} />} title="Redo"   disabled={!canRedo} compact hideLabel />
+        <ToolbarBtn onClick={onOpenCodeModal} label="Code" icon={<Code2 size={15} />} title="Code Editor" compact hideLabel />
       </div>
 
       <div className="hidden sm:flex items-center relative flex-shrink-0 ml-1 min-w-[120px]" ref={el => menuRefs.current[4] = el}>

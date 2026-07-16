@@ -535,13 +535,12 @@ function ErrorPanel({
 interface CodeEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
-  mode?: "modal" | "split";
-  onRequestSplit?: () => void;
+  mode?: "split";
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }
 
-export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSplit, collapsed = false, onToggleCollapse }: CodeEditorModalProps) {
+export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = false, onToggleCollapse }: CodeEditorModalProps) {
   const graph = useStore((s) => s.graph);
   const loadGraph = useStore((s) => s.loadGraph);
 
@@ -739,7 +738,6 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
 
   if (!isOpen) return null;
 
-  const isModal = mode === "modal";
   const isSplit = mode === "split";
   const isCollapsed = collapsed;
 
@@ -803,17 +801,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
 
   const headerButtons = (
     <div className="flex items-center gap-2">
-      {isModal && (
-        <button
-          onClick={() => { onRequestSplit?.(); }}
-          title="Open in split view (Ctrl + backtick)"
-          className="flex items-center gap-1.5 px-3 h-7 rounded text-xs font-mono font-medium transition-opacity hover:opacity-85 active:opacity-70"
-          style={s.btnSecondary}
-        >
-          Split
-        </button>
-      )}
-      {isSplit && (
+      {isSplit && onToggleCollapse && (
         <button
           onClick={onToggleCollapse}
           title={isCollapsed ? "Expand code" : "Collapse code"}
@@ -865,11 +853,11 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
         className={`flex flex-col rounded-xl shadow-2xl overflow-hidden min-h-0 ${isSplit ? 'h-full' : ''}`}
         style={{
           ...s.modal,
-          width: isModal ? "min(1100px, calc(100vw - 24px))" : "100%",
-          height: isModal ? "min(860px, calc(100vh - 24px))" : "100%",
-          maxHeight: isModal ? "calc(100vh - 24px)" : undefined,
-          minWidth: isModal ? 360 : undefined,
-          minHeight: isModal ? 320 : undefined,
+          width: "100%",
+          height: "100%",
+          maxHeight: undefined,
+          minWidth: undefined,
+          minHeight: undefined,
         }}
       >
       {/* ── Header ─────────────────────────────────────────────────────── */}
@@ -1068,22 +1056,5 @@ export function CodeEditorModal({ isOpen, onClose, mode = "modal", onRequestSpli
     );
   }
 
-  if (isSplit) return content;
-
-  // Modal rendering via portal
-  const portalTarget = typeof document !== "undefined" ? document.body : null;
-  if (!portalTarget) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-3 py-4 overflow-auto"
-      style={s.overlay}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
-    >
-      {content}
-    </div>,
-    portalTarget,
-  );
+  return content;
 }
