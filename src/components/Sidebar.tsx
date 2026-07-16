@@ -251,9 +251,7 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
                   <span className="flex items-center justify-center w-7 h-7 rounded-lg">
                     {tool.icon}
                   </span>
-                  <span className="text-[10px] text-[var(--muted)] group-hover:text-[var(--text)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-                    {tool.label}
-                  </span>
+                  <span className="sr-only">{tool.label}</span>
                 </button>
               ))}
             </div>
