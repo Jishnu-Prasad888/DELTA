@@ -640,6 +640,14 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         handleSave();
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFindBarOpen(true);
+        requestAnimationFrame(() => findInputRef.current?.focus());
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFindBarOpen(true);
+        requestAnimationFrame(() => findInputRef.current?.focus());
       }
     };
     window.addEventListener("keydown", handler);

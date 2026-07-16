@@ -8,6 +8,7 @@ import {
   Menu,
   MoonStar,
   Palette,
+  Search,
   Redo2,
   Sparkles,
   SunMedium,
@@ -179,6 +180,8 @@ export function Toolbar({ panelMode, setPanelMode, panelTab, setPanelTab, sideba
             <MenuSubItem label="File" onClick={handleLoadExample} />
             <MenuSubItem label="Component" onClick={() => { setShowAddComponent(true); setShowFileMenu(false); }} />
           </MenuItem>
+          <MenuItem icon={<Search size={14} />} label="Find (Ctrl+F)" onClick={() => { onOpenCodeModal(); }} />
+          <MenuItem icon={<Search size={14} />} label="Find + Replace (Ctrl+Shift+F)" onClick={() => { onOpenCodeModal(); }} />
         </MenuButton>
 
         <MenuButton label="Edit" open={showEditMenu} menuRef={el => menuRefs.current[1] = el} onToggle={() => { setShowEditMenu(v => !v); setShowFileMenu(false); setShowViewMenu(false); setShowShortcuts(false); }}>
