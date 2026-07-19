@@ -572,7 +572,6 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
           />
 
           <HeaderBtn onClick={showAllComponents} label="Show all" title="Show all components" />
-          <HeaderBtn onClick={hideAllComponents} label="Hide all" title="Hide filtered components" />
 
           <span className="text-[11px] font-mono text-[var(--muted)] ml-auto">
             {visibleComponents.length}/{filteredComponents.length} shown
