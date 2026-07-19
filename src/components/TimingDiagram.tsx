@@ -63,6 +63,8 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
   const [dualView, setDualView] = useState(false);
   const [debugSearch, setDebugSearch] = useState('');
   const [hiddenComponents, setHiddenComponents] = useState<Set<string>>(new Set());
+  const [clearOffset, setClearOffset] = useState(0);
+  const [clearOffsetDebug, setClearOffsetDebug] = useState(0);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -204,10 +206,24 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
   }, [panelTab, dualView]);
 
   // Total ticks = length of the first trace's values array.
-  const totalTicks = orderedTraces[0]?.values.length ?? 0;
+  const totalTicksRaw = orderedTraces[0]?.values.length ?? 0;
+
+  useEffect(() => {
+    if (clearOffset > totalTicksRaw) setClearOffset(totalTicksRaw);
+  }, [totalTicksRaw, clearOffset]);
+
+  const visibleOrderedTraces = useMemo(() => {
+    if (!clearOffset) return orderedTraces;
+    return orderedTraces.map(tr => ({
+      ...tr,
+      values: (tr.values as SigVal[]).slice(clearOffset),
+    }));
+  }, [orderedTraces, clearOffset]);
+
+  const totalTicks = visibleOrderedTraces[0]?.values.length ?? 0;
 
   const svgW = Math.max(totalTicks * TICK_W, 400);
-  const svgH = HEADER_H + orderedTraces.length * ROW_H;
+  const svgH = HEADER_H + visibleOrderedTraces.length * ROW_H;
 
   const allComponents = useMemo(() => graph.componentOrder.map(id => graph.components[id]).filter(Boolean), [graph.componentOrder, graph.components]);
 
@@ -238,9 +254,23 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     return rows;
   }, [visibleComponents, graph.pins, traceByNetId, netMeta]);
 
-  const debugTotalTicks = debugTraces[0]?.values.length ?? 0;
+  const debugTotalTicksRaw = debugTraces[0]?.values.length ?? 0;
+
+  useEffect(() => {
+    if (clearOffsetDebug > debugTotalTicksRaw) setClearOffsetDebug(debugTotalTicksRaw);
+  }, [debugTotalTicksRaw, clearOffsetDebug]);
+
+  const visibleDebugTraces = useMemo(() => {
+    if (!clearOffsetDebug) return debugTraces;
+    return debugTraces.map(tr => ({
+      ...tr,
+      values: (tr.values as SigVal[]).slice(clearOffsetDebug),
+    }));
+  }, [debugTraces, clearOffsetDebug]);
+
+  const debugTotalTicks = visibleDebugTraces[0]?.values.length ?? 0;
   const debugSvgW = Math.max(debugTotalTicks * TICK_W, 400);
-  const debugSvgH = HEADER_H + debugTraces.length * ROW_H;
+  const debugSvgH = HEADER_H + visibleDebugTraces.length * ROW_H;
 
   const toggleComponentVisibility = useCallback((id: string) => {
     setHiddenComponents((prev) => {
@@ -262,7 +292,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
   // ────────────────────────────────────────────────────────────────────────────
 
   const exportSVG = useCallback(() => {
-    const full = buildFullSVG(orderedTraces, totalTicks);
+    const full = buildFullSVG(visibleOrderedTraces, totalTicks);
 
     const blob = new Blob([full], { type: "image/svg+xml" });
 
@@ -276,10 +306,10 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     a.click();
 
     URL.revokeObjectURL(url);
-  }, [orderedTraces, totalTicks]);
+  }, [visibleOrderedTraces, totalTicks]);
 
   const exportMarkdown = useCallback(() => {
-    const md = buildMarkdownTable(orderedTraces, totalTicks);
+    const md = buildMarkdownTable(visibleOrderedTraces, totalTicks);
 
     const blob = new Blob([md], { type: "text/markdown" });
 
@@ -293,12 +323,12 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     a.click();
 
     URL.revokeObjectURL(url);
-  }, [orderedTraces, totalTicks]);
+  }, [visibleOrderedTraces, totalTicks]);
 
   if (mode === "collapsed") return null;
 
   const renderTimingBody = () => (
-    orderedTraces.length === 0 ? (
+    visibleOrderedTraces.length === 0 ? (
       <div className="flex-1 flex items-center justify-center text-[11px] font-mono text-slate-700">
         Run the simulation to see signals here.
       </div>
@@ -391,7 +421,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
               }}
             >
               <WaveformContent
-                traces={orderedTraces}
+                traces={visibleOrderedTraces}
                 totalTicks={totalTicks}
                 svgW={svgW}
               />
@@ -422,7 +452,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
               className="border-b border-[var(--border)] sticky top-0 bg-[var(--panel-soft)] z-20"
             />
 
-            {debugTraces.map((tr, index) => (
+            {visibleDebugTraces.map((tr, index) => (
               <div
                 key={`${tr.net_idx}-${index}-${tr.label}`}
                 className="
@@ -459,7 +489,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
               }}
             >
               <WaveformContent
-                traces={debugTraces}
+                traces={visibleDebugTraces}
                 totalTicks={debugTotalTicks}
                 svgW={debugSvgW}
               />
@@ -479,15 +509,15 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
           <TabButton active={panelTab === 'debug'} onClick={() => setPanelTab('debug')}>Debug</TabButton>
         </div>
 
-        {panelTab === 'timing' && (
-          <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
-            {totalTicks} ticks · {orderedTraces.length} signals
-          </span>
-        )}
+          {panelTab === 'timing' && (
+            <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
+              {totalTicks} ticks · {visibleOrderedTraces.length} signals
+            </span>
+          )}
 
         {panelTab === 'debug' && (
           <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
-            {debugTotalTicks} ticks · {debugTraces.length} signals · {visibleComponents.length} comps
+            {debugTotalTicks} ticks · {visibleDebugTraces.length} signals · {visibleComponents.length} comps
           </span>
         )}
 
@@ -506,6 +536,17 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
                 title="Export as Markdown table"
               />
             </>
+          )}
+
+          {panelTab !== 'inputs' && (
+            <HeaderBtn
+              onClick={() => {
+                if (panelTab === 'timing') setClearOffset(totalTicksRaw);
+                else if (panelTab === 'debug') setClearOffsetDebug(debugTotalTicksRaw);
+              }}
+              label="Clear"
+              title="Clear the waveform view (UI only)"
+            />
           )}
 
           {panelTab !== 'debug' && (
