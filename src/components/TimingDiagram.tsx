@@ -281,10 +281,6 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     });
   }, []);
 
-  const hideAllComponents = useCallback(() => {
-    setHiddenComponents(new Set(filteredComponents.map((c) => c.id as string)));
-  }, [filteredComponents]);
-
   const showAllComponents = useCallback(() => setHiddenComponents(new Set()), []);
 
   // ────────────────────────────────────────────────────────────────────────────
