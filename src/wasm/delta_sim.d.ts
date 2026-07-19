@@ -1,19 +1,19 @@
 /* tslint:disable */
 /* eslint-disable */
 /**
-* Parse a `FlatCircuit` JSON, validate it, and return a diagnostic string.
-* Useful for pre-flight checks from the JS side before calling `from_json`.
-* @param {string} json
-* @returns {string}
-*/
-export function validate_circuit_json(json: string): string;
-/**
 * Compute the stable evaluation order for a circuit and return it as JSON.
 * Useful for debugging topo-sort issues from the browser console.
 * @param {string} circuit_json
 * @returns {string}
 */
 export function debug_topo_order(circuit_json: string): string;
+/**
+* Parse a `FlatCircuit` JSON, validate it, and return a diagnostic string.
+* Useful for pre-flight checks from the JS side before calling `from_json`.
+* @param {string} json
+* @returns {string}
+*/
+export function validate_circuit_json(json: string): string;
 /**
 */
 export class DeltaSim {

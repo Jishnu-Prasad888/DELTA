@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Toolbar } from './Toolbar';
 import { Sidebar } from './Sidebar';
 import { Canvas } from './Canvas';
-import { TimingDiagram, type PanelMode } from './TimingDiagram';
+import { TimingDiagram, type PanelMode, type PanelTab } from './TimingDiagram';
 import { CodeEditorModal } from './CodeEditorModal';
 import { useSimulation } from '../hooks/useSimulation';
 import { useStore } from '../store';
@@ -24,7 +24,7 @@ export function App() {
   const [collapsedPanel, setCollapsedPanel] = useState<'none' | 'canvas' | 'code'>('none');
   const [sidebarSide, setSidebarSide] = useState<'left' | 'right'>('left');
   const [dockPreview, setDockPreview] = useState<'left' | 'right' | null>(null);
-  const [panelTab, setPanelTab] = useState<'timing' | 'inputs'>('timing');
+  const [panelTab, setPanelTab] = useState<PanelTab>('timing');
   const draggingRef = useRef(false);
   const startYRef   = useRef(0);
   const startHRef   = useRef(DEFAULT_PANEL_H);

@@ -49,6 +49,8 @@ export interface SignalTrace {
   readonly net_idx: number;
   readonly label:   string;
   readonly values:  readonly SigVal[];
+  readonly netId?:  NetId;
+  readonly kind?:   'clock' | 'input' | 'output' | 'other';
 }
 
 // ── Patch protocol ────────────────────────────────────────────────────────────

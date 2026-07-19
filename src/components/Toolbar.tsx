@@ -22,15 +22,15 @@ import { serializeGraph, deserializeGraph } from '../model/serialization';
 import { serializeNetlist, deserializeNetlist, isNetlistFormat } from '../model/netlist';
 import { EXAMPLE_CIRCUIT } from '../model/example';
 import { SimToolbar } from './SimToolbar';
-import type { PanelMode } from './TimingDiagram';
+import type { PanelMode, PanelTab } from './TimingDiagram';
 import { AddComponentModal } from './AddComponentModal';
 import { ShortcutsModal } from './ShortcutsModal';
 
 interface Props {
   panelMode:       PanelMode;
   setPanelMode:    (m: PanelMode) => void;
-  panelTab:        'timing' | 'inputs';
-  setPanelTab:     (t: 'timing' | 'inputs') => void;
+  panelTab:        PanelTab;
+  setPanelTab:     (t: PanelTab) => void;
   sidebarOpen:     boolean;
   onToggleSidebar: () => void;
   onOpenCodeModal: () => void;

@@ -47,13 +47,16 @@ const bridge = new WasmBridge(
 // Never call Object.keys(graph.nets) for index lookups anywhere else.
 let _lastNetIds: string[]            = [];
 let _lastNetColors: Record<number, string> = {};
+let _lastNetKinds: Record<number, 'clock' | 'input' | 'output' | 'other'> = {};
 let _lastStructureGraph: CircuitGraph | null = null;
 
 function buildNetLabels(graph: CircuitGraph): [number, string][] {
   // Always use _lastNetIds — the ordering the WASM engine was initialised with.
   const netIds  = _lastNetIds;
   const labels: [number, string][] = [];
+  const friendly = new Map<number, string>();
   const netColors: Record<number, string> = {};
+  const netKinds: Record<number, 'clock' | 'input' | 'output' | 'other'> = {};
 
   const compIds = graph.componentOrder as ComponentId[];
   for (const cid of compIds) {
@@ -76,12 +79,19 @@ function buildNetLabels(graph: CircuitGraph): [number, string][] {
         ? comp.label
         : `${comp.kind}[${cid.slice(-4)}].${pinDef?.name ?? j}`;
 
-      labels.push([netIdx, label]);
+      friendly.set(netIdx, label);
+      netKinds[netIdx] = comp.kind === 'CLOCK' ? 'clock' : comp.kind === 'OUTPUT' ? 'output' : 'input';
       if (comp.color) netColors[netIdx] = comp.color;
     });
   }
 
+  netIds.forEach((nid, i) => {
+    labels.push([i, friendly.get(i) ?? nid]);
+    if (!netKinds[i]) netKinds[i] = 'other';
+  });
+
   _lastNetColors = netColors;
+  _lastNetKinds  = netKinds;
   return labels;
 }
 
@@ -154,6 +164,8 @@ export const useSimStore = create<SimStore>()(
       if (msg.type !== 'TRACES') return;
       const coloredTraces = msg.traces.map(tr => ({
         ...tr,
+        netId: _lastNetIds[tr.net_idx] ?? undefined,
+        kind:  _lastNetKinds[tr.net_idx] ?? 'other',
         color: _lastNetColors[tr.net_idx] ?? undefined,
       }));
       set(s => { s.traces = coloredTraces as any; });
