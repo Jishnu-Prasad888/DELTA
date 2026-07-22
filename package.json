@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build:wasm": "cd wasm-code && wasm-pack build --target web --release && cp -r pkg ../src/wasm",
+    "build": "npm run build:wasm && tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

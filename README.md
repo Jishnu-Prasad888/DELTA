@@ -26,6 +26,7 @@ DELTA is a modern, web-based digital logic circuit simulator and analyzer, origi
 
 - [Node.js](https://nodejs.org/) (v16 or higher recommended)
 - npm or yarn
+- [Rust](https://www.rust-lang.org/tools/install) with `wasm-pack` (`cargo install wasm-pack`)
 
 ### Installation
 
@@ -54,6 +55,14 @@ To create a production-ready build, run:
 npm run build
 ```
 This will compile the TypeScript code and generate a static bundle in the `dist` directory. You can preview the optimized build locally using `npm run preview`.
+
+### Rebuilding the WASM simulation engine
+
+If you change the Rust simulation code in `wasm-code/`, rebuild and copy the bundle into `src/wasm/` with:
+```bash
+npm run build:wasm
+```
+The main build (`npm run build`) already runs this step first so the JS bundle always uses the fresh WASM artifacts.
 
 ## 📜 License
 

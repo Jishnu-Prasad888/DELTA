@@ -19,6 +19,9 @@ import React, {
 import { useSimStore } from "../store/simStore";
 import { useStore } from "../store";
 import type { SignalTrace } from "../bridge/wasm";
+import { usePanelSplitStore } from "../store/panelSplitStore";
+import type { PanelMode, PanelTab } from "../types/panel";
+import { SplitPane } from "./SplitPane";
 
 // SigVal as used by WASM: 0=LOW, 1=HIGH, 2=UNKNOWN
 type SigVal = 0 | 1 | 2;
@@ -41,9 +44,6 @@ const SIG_COLOR: Record<string, string> = {
 };
 const SIG_X = "#c9c0e6";
 
-export type PanelMode = "split" | "modal" | "collapsed";
-export type PanelTab = 'timing' | 'inputs';
-
 interface Props {
   mode: PanelMode;
   panelTab: PanelTab;
@@ -52,7 +52,7 @@ interface Props {
 }
 
 export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
-  const traces = useSimStore((s) => s.traces) as SignalTrace[];
+  const simTraces = useSimStore((s) => s.traces) as SignalTrace[];
   const tick = useSimStore((s) => s.tick);
   const graph = useStore(s => s.graph);
   const inputOverrides = useSimStore(s => s.inputOverrides);
@@ -60,9 +60,66 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
 
   const inputComponents = useMemo(() => Object.values(graph.components).filter(c => c.kind === 'INPUT'), [graph.components]);
   const [inputSearch, setInputSearch] = useState('');
-  const [dualView, setDualView] = useState(false);
+  const [debugSearch, setDebugSearch] = useState('');
+  const [hiddenComponents, setHiddenComponents] = useState<Set<string>>(new Set());
+  const [clearOffset, setClearOffset] = useState(0);
+  const [clearOffsetDebug, setClearOffsetDebug] = useState(0);
+  const splitTab = usePanelSplitStore(s => s.splitTab);
+  const setSplitTab = usePanelSplitStore(s => s.setSplitTab);
+  const clearSplit = usePanelSplitStore(s => s.clearSplit);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const traceByNetId = useMemo(() => {
+    const m = new Map<string, ColoredTrace>();
+    simTraces.forEach((tr) => {
+      const netId = (tr as any).netId as string | undefined;
+      if (netId) m.set(netId, tr as ColoredTrace);
+    });
+    return m;
+  }, [simTraces]);
+
+  const netMeta = useMemo(() => {
+    const meta: Record<string, { kind: 'clock' | 'input' | 'output' | 'other'; color?: string; componentId?: string }> = {};
+    Object.values(graph.components).forEach((comp) => {
+      comp.pinIds.forEach((pid) => {
+        const pin = graph.pins[pid];
+        if (!pin?.netId) return;
+        const kind =
+          comp.kind === 'CLOCK'
+            ? 'clock'
+            : comp.kind === 'OUTPUT' && pin.direction === 'input'
+              ? 'output'
+              : comp.kind === 'INPUT' && pin.direction === 'output'
+                ? 'input'
+                : undefined;
+        if (!meta[pin.netId as string]) meta[pin.netId as string] = { kind: 'other' };
+        if (kind && meta[pin.netId as string].kind === 'other') {
+          meta[pin.netId as string].kind = kind;
+        }
+        if (comp.color && !meta[pin.netId as string].color) {
+          meta[pin.netId as string].color = comp.color;
+        }
+        meta[pin.netId as string].componentId = comp.id as any;
+      });
+    });
+    return meta;
+  }, [graph.components, graph.pins]);
+
+  const ioTraces = useMemo(() => {
+    return simTraces
+      .filter((tr) => {
+        const netId = (tr as any).netId as string | undefined;
+        const kind = netId ? netMeta[netId]?.kind : tr.kind;
+        return kind === 'clock' || kind === 'input' || kind === 'output';
+      })
+      .map((tr) => {
+        const netId = (tr as any).netId as string | undefined;
+        const meta = netId ? netMeta[netId] : undefined;
+        const color = meta?.color ?? (tr as ColoredTrace).color;
+        return { ...(tr as ColoredTrace), netId, color };
+      });
+  }, [simTraces, netMeta]);
 
   // ────────────────────────────────────────────────────────────────────────────
   // Manual ordering state
@@ -72,7 +129,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
 
   useEffect(() => {
     setOrderedIds((prev) => {
-      const current = traces.map((t) => t.net_idx);
+      const current = ioTraces.map((t) => t.net_idx);
 
       // Preserve existing ordering
       const preserved = prev.filter((id) => current.includes(id));
@@ -82,15 +139,15 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
 
       return [...preserved, ...missing];
     });
-  }, [traces]);
+  }, [ioTraces]);
 
   const orderedTraces = useMemo(() => {
-    const map = new Map(traces.map((t) => [t.net_idx, t]));
+    const map = new Map(ioTraces.map((t) => [t.net_idx, t]));
 
     return orderedIds
       .map((id) => map.get(id))
       .filter(Boolean) as ColoredTrace[];
-  }, [traces, orderedIds]);
+  }, [ioTraces, orderedIds]);
 
   // ────────────────────────────────────────────────────────────────────────────
   // Drag & drop
@@ -146,18 +203,94 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     }
   }, [tick]);
 
+  useEffect(() => {
+    if (panelTab === 'debug' && splitTab === 'debug') clearSplit();
+  }, [panelTab, splitTab, clearSplit]);
+
   // Total ticks = length of the first trace's values array.
-  const totalTicks = orderedTraces[0]?.values.length ?? 0;
+  const totalTicksRaw = orderedTraces[0]?.values.length ?? 0;
+
+  useEffect(() => {
+    if (clearOffset > totalTicksRaw) setClearOffset(totalTicksRaw);
+  }, [totalTicksRaw, clearOffset]);
+
+  const visibleOrderedTraces = useMemo(() => {
+    if (!clearOffset) return orderedTraces;
+    return orderedTraces.map(tr => ({
+      ...tr,
+      values: (tr.values as SigVal[]).slice(clearOffset),
+    }));
+  }, [orderedTraces, clearOffset]);
+
+  const totalTicks = visibleOrderedTraces[0]?.values.length ?? 0;
 
   const svgW = Math.max(totalTicks * TICK_W, 400);
-  const svgH = HEADER_H + orderedTraces.length * ROW_H;
+  const svgH = HEADER_H + visibleOrderedTraces.length * ROW_H;
+
+  const allComponents = useMemo(() => graph.componentOrder.map(id => graph.components[id]).filter(Boolean), [graph.componentOrder, graph.components]);
+
+  const filteredComponents = useMemo(() => {
+    const q = debugSearch.trim().toLowerCase();
+    if (!q) return allComponents;
+    return allComponents.filter(c => (c.label || c.kind || '').toLowerCase().includes(q));
+  }, [allComponents, debugSearch]);
+
+  const visibleComponents = useMemo(
+    () => filteredComponents.filter(c => !hiddenComponents.has(c.id as string)),
+    [filteredComponents, hiddenComponents],
+  );
+
+  const debugTraces = useMemo(() => {
+    const rows: ColoredTrace[] = [];
+    visibleComponents.forEach((comp) => {
+      comp.pinIds.forEach((pid) => {
+        const pin = graph.pins[pid];
+        if (!pin?.netId) return;
+        const base = traceByNetId.get(pin.netId as string);
+        if (!base || (base as any).values.length === 0) return;
+        const label = `${comp.label || comp.kind}.${pin.name} (${pin.direction === 'input' ? 'in' : 'out'})`;
+        const color = comp.color ?? netMeta[pin.netId as string]?.color ?? (base as ColoredTrace).color;
+        rows.push({ ...(base as ColoredTrace), label, color });
+      });
+    });
+    return rows;
+  }, [visibleComponents, graph.pins, traceByNetId, netMeta]);
+
+  const debugTotalTicksRaw = debugTraces[0]?.values.length ?? 0;
+
+  useEffect(() => {
+    if (clearOffsetDebug > debugTotalTicksRaw) setClearOffsetDebug(debugTotalTicksRaw);
+  }, [debugTotalTicksRaw, clearOffsetDebug]);
+
+  const visibleDebugTraces = useMemo(() => {
+    if (!clearOffsetDebug) return debugTraces;
+    return debugTraces.map(tr => ({
+      ...tr,
+      values: (tr.values as SigVal[]).slice(clearOffsetDebug),
+    }));
+  }, [debugTraces, clearOffsetDebug]);
+
+  const debugTotalTicks = visibleDebugTraces[0]?.values.length ?? 0;
+  const debugSvgW = Math.max(debugTotalTicks * TICK_W, 400);
+  const debugSvgH = HEADER_H + visibleDebugTraces.length * ROW_H;
+
+  const toggleComponentVisibility = useCallback((id: string) => {
+    setHiddenComponents((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const showAllComponents = useCallback(() => setHiddenComponents(new Set()), []);
 
   // ────────────────────────────────────────────────────────────────────────────
   // Export
   // ────────────────────────────────────────────────────────────────────────────
 
   const exportSVG = useCallback(() => {
-    const full = buildFullSVG(orderedTraces, totalTicks);
+    const full = buildFullSVG(visibleOrderedTraces, totalTicks);
 
     const blob = new Blob([full], { type: "image/svg+xml" });
 
@@ -171,10 +304,10 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     a.click();
 
     URL.revokeObjectURL(url);
-  }, [orderedTraces, totalTicks]);
+  }, [visibleOrderedTraces, totalTicks]);
 
   const exportMarkdown = useCallback(() => {
-    const md = buildMarkdownTable(orderedTraces, totalTicks);
+    const md = buildMarkdownTable(visibleOrderedTraces, totalTicks);
 
     const blob = new Blob([md], { type: "text/markdown" });
 
@@ -188,12 +321,12 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     a.click();
 
     URL.revokeObjectURL(url);
-  }, [orderedTraces, totalTicks]);
+  }, [visibleOrderedTraces, totalTicks]);
 
   if (mode === "collapsed") return null;
 
   const renderTimingBody = () => (
-    orderedTraces.length === 0 ? (
+    visibleOrderedTraces.length === 0 ? (
       <div className="flex-1 flex items-center justify-center text-[11px] font-mono text-slate-700">
         Run the simulation to see signals here.
       </div>
@@ -286,7 +419,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
               }}
             >
               <WaveformContent
-                traces={orderedTraces}
+                traces={visibleOrderedTraces}
                 totalTicks={totalTicks}
                 svgW={svgW}
               />
@@ -297,17 +430,109 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     )
   );
 
+  const renderDebugBody = () => (
+    debugTraces.length === 0 ? (
+      <div className="flex-1 flex items-center justify-center text-[11px] font-mono text-slate-700">
+        Run the simulation to see component-level signals here.
+      </div>
+    ) : (
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-auto bg-[var(--panel-soft)] timing-scrollbar relative"
+      >
+        <div className="flex min-w-max">
+          <div
+            className="sticky left-0 z-10 bg-[var(--panel-soft)] border-r border-[var(--border)] flex-shrink-0"
+            style={{ width: LABEL_W }}
+          >
+            <div
+              style={{ height: HEADER_H }}
+              className="border-b border-[var(--border)] sticky top-0 bg-[var(--panel-soft)] z-20"
+            />
+
+            {visibleDebugTraces.map((tr, index) => (
+              <div
+                key={`${tr.net_idx}-${index}-${tr.label}`}
+                className="
+                  flex items-center px-2 gap-2
+                  border-b border-[var(--border)]
+                  bg-[var(--panel-soft)]
+                  hover:bg-[var(--panel)]
+                  transition-colors
+                "
+                style={{ height: ROW_H }}
+              >
+                <span
+                  className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
+                  style={{ background: (tr as ColoredTrace).color ?? SIG_COLOR["wire"] }}
+                />
+
+                <span
+                  className="text-[11px] font-mono truncate text-[var(--text)]"
+                  title={tr.label}
+                >
+                  {tr.label}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex-1">
+            <svg
+              width={debugSvgW}
+              height={debugSvgH}
+              style={{
+                display: "block",
+                minWidth: debugSvgW,
+              }}
+            >
+              <WaveformContent
+                traces={visibleDebugTraces}
+                totalTicks={debugTotalTicks}
+                svgW={debugSvgW}
+              />
+            </svg>
+          </div>
+        </div>
+      </div>
+    )
+  );
+
+  const renderPanelContent = (tab: PanelTab) => {
+    if (tab === 'timing') return renderTimingBody();
+    if (tab === 'inputs') {
+      return (
+        <InputsPanel
+          search={inputSearch}
+          setSearch={setInputSearch}
+          components={inputComponents}
+          pins={graph.pins as Record<string, any>}
+          overrides={inputOverrides}
+          setInput={(netId, val) => setInput(netId as any, val)}
+        />
+      );
+    }
+    return renderDebugBody();
+  };
+
   const timingContent = (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-2 px-4 py-2 bg-[var(--panel)] border-b border-[var(--border)] flex-shrink-0 select-none rounded-t-xl">
         <div className="flex items-center gap-2">
           <TabButton active={panelTab === 'timing'} onClick={() => setPanelTab('timing')}>Timing</TabButton>
           <TabButton active={panelTab === 'inputs'} onClick={() => setPanelTab('inputs')}>Inputs</TabButton>
+          <TabButton active={panelTab === 'debug'} onClick={() => setPanelTab('debug')}>Debug</TabButton>
         </div>
 
-        {panelTab === 'timing' && (
+          {panelTab === 'timing' && (
+            <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
+              {totalTicks} ticks · {visibleOrderedTraces.length} signals
+            </span>
+          )}
+
+        {panelTab === 'debug' && (
           <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
-            {totalTicks} ticks · {orderedTraces.length} signals
+            {debugTotalTicks} ticks · {visibleDebugTraces.length} signals · {visibleComponents.length} comps
           </span>
         )}
 
@@ -328,44 +553,83 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
             </>
           )}
 
-          <HeaderBtn
-            onClick={() => setDualView(v => !v)}
-            label={dualView ? 'Single view' : 'Split both'}
-            title="Show Timing and Inputs side by side"
-          />
+          {panelTab !== 'inputs' && (
+            <HeaderBtn
+              onClick={() => {
+                if (panelTab === 'timing') setClearOffset(totalTicksRaw);
+                else if (panelTab === 'debug') setClearOffsetDebug(debugTotalTicksRaw);
+              }}
+              label="Clear"
+              title="Clear the waveform view (UI only)"
+            />
+          )}
+
+          {splitTab === null && (panelTab === 'timing' || panelTab === 'inputs') && (
+            <HeaderBtn
+              onClick={() => {
+                const target = panelTab;
+                setSplitTab(target);
+                const fallback = target === 'timing' ? 'inputs' : 'timing';
+                if (fallback !== target) setPanelTab(fallback as PanelTab);
+              }}
+              label="Split this tab"
+              title="Pin this tab on the right and keep other tabs on the left"
+            />
+          )}
+
+          {splitTab !== null && (
+            <HeaderBtn
+              onClick={clearSplit}
+              label="Remove split"
+              title="Return to single pane"
+            />
+          )}
 
           <HeaderBtn onClick={onClose} label="×" title="Close panel" />
         </div>
       </div>
 
-      {dualView ? (
-        <div className="flex flex-1 min-h-0 border-t border-[var(--border)]">
-          <div className="flex-1 min-w-0 border-r border-[var(--border)] flex flex-col min-h-0">
-            {renderTimingBody()}
-          </div>
-          <div className="flex-1 min-w-0 flex flex-col min-h-0">
-            <InputsPanel
-              search={inputSearch}
-              setSearch={setInputSearch}
-              components={inputComponents}
-              pins={graph.pins as Record<string, any>}
-              overrides={inputOverrides}
-              setInput={setInput}
-            />
-          </div>
+      {panelTab === 'debug' && (
+        <div className="px-4 py-2 border-b border-[var(--border)] bg-[var(--panel-soft)] flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={debugSearch}
+            onChange={(e) => setDebugSearch(e.target.value)}
+            placeholder="Search components..."
+            className="w-60 bg-[var(--panel)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-[12px] font-mono text-[var(--text)] outline-none focus:border-[var(--accent)] shadow-inner"
+          />
+
+          <HeaderBtn onClick={showAllComponents} label="Show all" title="Show all components" />
+
+          <span className="text-[11px] font-mono text-[var(--muted)] ml-auto">
+            {visibleComponents.length}/{filteredComponents.length} shown
+          </span>
         </div>
-      ) : panelTab === 'timing' ? (
-        renderTimingBody()
-      ) : (
-        <InputsPanel
-          search={inputSearch}
-          setSearch={setInputSearch}
-          components={inputComponents}
-          pins={graph.pins as Record<string, any>}
-          overrides={inputOverrides}
-          setInput={setInput}
-        />
       )}
+
+      {panelTab === 'debug' && filteredComponents.length > 0 && (
+        <div className="px-4 py-2 border-b border-[var(--border)] bg-[var(--panel-soft)] flex flex-wrap gap-1.5">
+          {filteredComponents.map((comp) => {
+            const hidden = hiddenComponents.has(comp.id as string);
+            return (
+              <button
+                key={comp.id as string}
+                onClick={() => toggleComponentVisibility(comp.id as string)}
+                className={`px-2 py-1 rounded-full text-[10px] font-mono border ${hidden ? 'opacity-45' : 'bg-[var(--panel)]'} shadow-[var(--inset)]`}
+                title={hidden ? 'Show component' : 'Hide component'}
+              >
+                {comp.label || comp.kind}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <SplitPane
+        splitTab={splitTab}
+        activeTab={panelTab}
+        renderContent={renderPanelContent}
+      />
     </div>
   );
 
