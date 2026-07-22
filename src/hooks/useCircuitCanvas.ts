@@ -97,10 +97,24 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       canvas.setPointerCapture(e.pointerId);
       toolMgr.onPointerDown(e);
     };
+    const clearHover = () => {
+      const store = useStore.getState();
+      store.setHover(null, null);
+      store.setHoveredPin(null);
+    };
+
     const onMove  = (e: PointerEvent) => toolMgr.onPointerMove(e);
     const onUp    = (e: PointerEvent) => {
       canvas.releasePointerCapture(e.pointerId);
       toolMgr.onPointerUp(e);
+    };
+    const onLeave = () => {
+      clearHover();
+      useStore.getState().cancelWire();
+    };
+    const onCancel = () => {
+      clearHover();
+      useStore.getState().cancelWire();
     };
     const onWheel       = (e: WheelEvent)    => handleWheel(e, useStore.getState());
     const onKey         = (e: KeyboardEvent) => { toolMgr.onKeyDown(e); handleGlobalKeys(e); };
@@ -113,7 +127,10 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     canvas.addEventListener('wheel',         onWheel,      { passive: false });
     canvas.addEventListener('auxclick',      onAuxClick);
     canvas.addEventListener('contextmenu',   onContextMenu);
+    canvas.addEventListener('pointerleave',  onLeave);
+    canvas.addEventListener('pointercancel', onCancel);
     window.addEventListener('keydown',       onKey);
+    window.addEventListener('blur',          onCancel);
 
     const queueResize = () => {
       const parent = canvas.parentElement;
@@ -146,7 +163,10 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       canvas.removeEventListener('wheel',         onWheel);
       canvas.removeEventListener('auxclick',      onAuxClick);
       canvas.removeEventListener('contextmenu',   onContextMenu);
+      canvas.removeEventListener('pointerleave',  onLeave);
+      canvas.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('keydown',       onKey);
+      window.removeEventListener('blur',          onCancel);
       ro.disconnect();
       if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
       renderer.destroy();
@@ -158,7 +178,13 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 }
 
 function handleGlobalKeys(e: KeyboardEvent): void {
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  const target = e.target as HTMLElement | null;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target?.isContentEditable ||
+    target?.closest?.('.monaco-editor')
+  ) return;
   const store = useStore.getState();
 
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
