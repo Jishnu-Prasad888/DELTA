@@ -19,6 +19,9 @@ import React, {
 import { useSimStore } from "../store/simStore";
 import { useStore } from "../store";
 import type { SignalTrace } from "../bridge/wasm";
+import { usePanelSplitStore } from "../store/panelSplitStore";
+import type { PanelMode, PanelTab } from "../types/panel";
+import { SplitPane } from "./SplitPane";
 
 // SigVal as used by WASM: 0=LOW, 1=HIGH, 2=UNKNOWN
 type SigVal = 0 | 1 | 2;
@@ -41,9 +44,6 @@ const SIG_COLOR: Record<string, string> = {
 };
 const SIG_X = "#c9c0e6";
 
-export type PanelMode = "split" | "modal" | "collapsed";
-export type PanelTab = 'timing' | 'inputs' | 'debug';
-
 interface Props {
   mode: PanelMode;
   panelTab: PanelTab;
@@ -60,11 +60,13 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
 
   const inputComponents = useMemo(() => Object.values(graph.components).filter(c => c.kind === 'INPUT'), [graph.components]);
   const [inputSearch, setInputSearch] = useState('');
-  const [dualView, setDualView] = useState(false);
   const [debugSearch, setDebugSearch] = useState('');
   const [hiddenComponents, setHiddenComponents] = useState<Set<string>>(new Set());
   const [clearOffset, setClearOffset] = useState(0);
   const [clearOffsetDebug, setClearOffsetDebug] = useState(0);
+  const splitTab = usePanelSplitStore(s => s.splitTab);
+  const setSplitTab = usePanelSplitStore(s => s.setSplitTab);
+  const clearSplit = usePanelSplitStore(s => s.clearSplit);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -202,8 +204,8 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
   }, [tick]);
 
   useEffect(() => {
-    if (panelTab === 'debug' && dualView) setDualView(false);
-  }, [panelTab, dualView]);
+    if (panelTab === 'debug' && splitTab === 'debug') clearSplit();
+  }, [panelTab, splitTab, clearSplit]);
 
   // Total ticks = length of the first trace's values array.
   const totalTicksRaw = orderedTraces[0]?.values.length ?? 0;
@@ -496,6 +498,23 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
     )
   );
 
+  const renderPanelContent = (tab: PanelTab) => {
+    if (tab === 'timing') return renderTimingBody();
+    if (tab === 'inputs') {
+      return (
+        <InputsPanel
+          search={inputSearch}
+          setSearch={setInputSearch}
+          components={inputComponents}
+          pins={graph.pins as Record<string, any>}
+          overrides={inputOverrides}
+          setInput={(netId, val) => setInput(netId as any, val)}
+        />
+      );
+    }
+    return renderDebugBody();
+  };
+
   const timingContent = (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-2 px-4 py-2 bg-[var(--panel)] border-b border-[var(--border)] flex-shrink-0 select-none rounded-t-xl">
@@ -545,11 +564,24 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
             />
           )}
 
-          {panelTab !== 'debug' && (
+          {splitTab === null && (panelTab === 'timing' || panelTab === 'inputs') && (
             <HeaderBtn
-              onClick={() => setDualView(v => !v)}
-              label={dualView ? 'Single view' : 'Split both'}
-              title="Show Timing and Inputs side by side"
+              onClick={() => {
+                const target = panelTab;
+                setSplitTab(target);
+                const fallback = target === 'timing' ? 'inputs' : 'timing';
+                if (fallback !== target) setPanelTab(fallback as PanelTab);
+              }}
+              label="Split this tab"
+              title="Pin this tab on the right and keep other tabs on the left"
+            />
+          )}
+
+          {splitTab !== null && (
+            <HeaderBtn
+              onClick={clearSplit}
+              label="Remove split"
+              title="Return to single pane"
             />
           )}
 
@@ -593,36 +625,11 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
         </div>
       )}
 
-      {panelTab === 'debug' ? (
-        renderDebugBody()
-      ) : dualView ? (
-        <div className="flex flex-1 min-h-0 border-t border-[var(--border)]">
-          <div className="flex-1 min-w-0 border-r border-[var(--border)] flex flex-col min-h-0">
-            {renderTimingBody()}
-          </div>
-          <div className="flex-1 min-w-0 flex flex-col min-h-0">
-            <InputsPanel
-              search={inputSearch}
-              setSearch={setInputSearch}
-              components={inputComponents}
-              pins={graph.pins as Record<string, any>}
-              overrides={inputOverrides}
-              setInput={(netId, val) => setInput(netId as any, val)}
-            />
-          </div>
-        </div>
-      ) : panelTab === 'timing' ? (
-        renderTimingBody()
-      ) : (
-        <InputsPanel
-          search={inputSearch}
-          setSearch={setInputSearch}
-          components={inputComponents}
-          pins={graph.pins as Record<string, any>}
-          overrides={inputOverrides}
-          setInput={(netId, val) => setInput(netId as any, val)}
-        />
-      )}
+      <SplitPane
+        splitTab={splitTab}
+        activeTab={panelTab}
+        renderContent={renderPanelContent}
+      />
     </div>
   );
 
