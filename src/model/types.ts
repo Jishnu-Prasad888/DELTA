@@ -41,6 +41,9 @@ export interface ComponentDef {
   readonly truthTable?: TruthTableRow[];
   readonly description?: string;
   readonly group?: string;
+  readonly sequential?: boolean;
+  readonly edge?: 'rising' | 'falling' | 'level-high' | 'level-low';
+  readonly clockIndex?: number; // which input pin is the clock (default 0)
 }
 
 export interface PinDef {

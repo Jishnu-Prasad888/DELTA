@@ -37,6 +37,7 @@ export interface FlatCircuit {
   // Legacy fields kept for backward compat with any code that reads them:
   readonly compIdMap:  Readonly<Record<string, number>>;
   readonly netIdMap:   Readonly<Record<string, number>>;
+  readonly state?:     any;
 }
 
 export interface SimSignals {

@@ -4,6 +4,7 @@ use crate::{
     gates::evaluate_gate,
     timing::TimingBuffer,
     types::{FlatCircuit, FlatComponent, GateKind, SimSignals, SigVal, HIGH, LOW, UNKNOWN},
+    sim_state::{ComponentState, empty_state},
 };
 
 const MAX_PASSES: usize = 64;
@@ -17,6 +18,8 @@ pub struct Simulator {
     pub input_nets:  Vec<usize>,
     pub overrides:   Vec<(usize, SigVal)>,
     pub timing:      TimingBuffer,
+    // Placeholder for future stateful components
+    pub component_state: Vec<Option<ComponentState>>,
 }
 
 impl Simulator {
@@ -53,6 +56,7 @@ impl Simulator {
             input_nets,
             overrides:   Vec::new(),
             timing:      TimingBuffer::new(net_count.max(max_ref + 1)),
+            component_state: empty_state(circuit.components.len()),
         };
 
         sim.propagate();

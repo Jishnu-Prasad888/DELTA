@@ -10,6 +10,8 @@ import type {
   CircuitGraph, ComponentId, NetId, PinId, SignalValue, LogicBitX,
 } from '../model/types';
 import { getComponentDef, mkUnknown, signalToBit, bitToSignal, signalEquals } from '../model/types';
+import type { StateMap } from '../model/state';
+import { emptyState } from '../model/state';
 
 // ─── One recorded tick ────────────────────────────────────────────────────────
 export interface TickSnapshot {
@@ -24,6 +26,7 @@ export interface SimState {
   tick:         number;
   /** netId → current value */
   netValues:    Record<string, SignalValue>;
+  componentState: StateMap;
   /** History ring-buffer (max MAX_HISTORY ticks) */
   history:      TickSnapshot[];
   clockHz:      number;   // target clock frequency in Hz (1–1000)
@@ -37,10 +40,84 @@ export function emptySimState(): SimState {
     running:    false,
     tick:       0,
     netValues:  {},
+    componentState: emptyState(),
     history:    [],
     clockHz:    1,
     clockState: 0,
   };
+}
+
+// ─── Stateful tick (edge-aware) ───────────────────────────────────────────────
+export interface TickResult {
+  netValues: Record<string, SignalValue>;
+  componentState: StateMap;
+}
+
+/**
+ * One simulation tick with optional sequential components.
+ * Order: combinational settle → detect edges → sequential update → settle again.
+ */
+export function tick(
+  graph: CircuitGraph,
+  netValues: Record<string, SignalValue>,
+  componentState: StateMap,
+  clockState: 0 | 1,
+): TickResult {
+  const firstPass = evaluate(graph, netValues, clockState, componentState);
+
+  const nextState: StateMap = { ...componentState };
+  const nextNets: Record<string, SignalValue> = { ...firstPass };
+
+  for (const cid in graph.components) {
+    const comp = graph.components[cid as ComponentId];
+    const def  = getComponentDef(comp.kind);
+    if (!def?.sequential) continue;
+
+    const clkIdx = def.clockIndex ?? 0;
+    const clkPin = comp.pinIds[clkIdx];
+    const clkNet = graph.pins[clkPin]?.netId;
+    const clkVal = clkNet ? (signalToBit(firstPass[clkNet] ?? mkUnknown(1)) === 1 ? 1 : 0) : 0;
+    const prevClk = nextState[cid]?.prevClk ?? 0;
+
+    const edge = def.edge ?? 'rising';
+    const edgeFired =
+      (edge === 'rising' && prevClk === 0 && clkVal === 1) ||
+      (edge === 'falling' && prevClk === 1 && clkVal === 0) ||
+      (edge === 'level-high' && clkVal === 1) ||
+      (edge === 'level-low' && clkVal === 0);
+
+    const dataInputs = def.inputs.slice(1).map((_, i) => {
+      const pinId = comp.pinIds[i + 1];
+      const pin = graph.pins[pinId];
+      if (!pin?.netId) return mkUnknown(1);
+      return firstPass[pin.netId] ?? mkUnknown(1);
+    });
+
+    let latched = nextState[cid]?.q ?? def.outputs.map(() => 0);
+
+    if (edgeFired) {
+      if (def.truthTable) {
+        const row = def.truthTable.find(r =>
+          r.inputs.every((v, i) => v === 'X' || v === signalToBit(dataInputs[i] ?? mkUnknown(1)))
+        );
+        if (row) latched = row.outputs.map(o => (o === 'X' ? 0 : o));
+      }
+      nextState[cid] = { ...nextState[cid], prevClk: clkVal, q: latched };
+    } else {
+      nextState[cid] = { ...nextState[cid], prevClk: clkVal, q: latched };
+    }
+
+    def.outputs.forEach((_, oi) => {
+      const pinIdx = def.inputs.length + oi;
+      const pinId  = comp.pinIds[pinIdx];
+      const pin    = graph.pins[pinId];
+      if (!pin?.netId) return;
+      nextNets[pin.netId] = bitToSignal((latched[oi] ?? 0) as 0 | 1);
+    });
+  }
+
+  const settled = evaluate(graph, nextNets, clockState, componentState);
+  return { netValues: settled, componentState: nextState };
 }
 
 // ─── Evaluate one combinational pass ─────────────────────────────────────────
@@ -52,6 +129,7 @@ export function evaluate(
   graph: CircuitGraph,
   netValues: Record<string, SignalValue>,
   clockState: 0 | 1,
+  _componentState?: StateMap,
 ): Record<string, SignalValue> {
   const vals = { ...netValues };
   const MAX_PASSES = 20;
