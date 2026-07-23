@@ -311,10 +311,11 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
                         onDragStart={handleDragStart}
                         onClick={() => {
                           const GRID = 24;
-                          const canvasW = window.innerWidth - sidebarWidth;
-                          const canvasH = window.innerHeight;
-                          const worldX = (canvasW / 2 - interaction.viewport.x) / interaction.viewport.scale;
-                          const worldY = (canvasH / 2 - interaction.viewport.y) / interaction.viewport.scale;
+                          const center = getCanvasCenterWorld();
+                          const fallbackX = (window.innerWidth - sidebarWidth) / 2;
+                          const fallbackY = window.innerHeight / 2;
+                          const worldX = center ? center.worldX : (fallbackX - interaction.viewport.x) / interaction.viewport.scale;
+                          const worldY = center ? center.worldY : (fallbackY - interaction.viewport.y) / interaction.viewport.scale;
                           addComponent(item.kind, {
                             x: Math.round(worldX / GRID),
                             y: Math.round(worldY / GRID),
@@ -396,6 +397,18 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
       window.removeEventListener('drop', reset);
     };
   }, []);
+
+  const getCanvasCenterWorld = useCallback(() => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const offsetX = rect.width > 0 ? rect.left + rect.width / 2 - rect.left : 0;
+    const offsetY = rect.height > 0 ? rect.top + rect.height / 2 - rect.top : 0;
+    const vp = interaction.viewport;
+    const worldX = (offsetX - vp.x) / vp.scale;
+    const worldY = (offsetY - vp.y) / vp.scale;
+    return { worldX, worldY };
+  }, [interaction.viewport]);
 
   return (
     <>

@@ -95,13 +95,16 @@ export class CircuitRenderer {
     this.colors = CANVAS_THEMES[theme];
 
     const parent = canvas.parentElement!;
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
+
     this.app = new PIXI.Application({
       view: canvas,
       width: parent.clientWidth,
       height: parent.clientHeight,
       backgroundColor: this.colors.bg,
       antialias: true,
-      resolution: 1,
+      autoDensity: true,
+      resolution: dpr,
     });
     // Ensure the canvas fills the parent via CSS (not PIXI's resizeTo)
     canvas.style.width  = '100%';
@@ -647,6 +650,7 @@ export class CircuitRenderer {
     const w = width  ?? parent.clientWidth;
     const h = height ?? parent.clientHeight;
     if (w > 0 && h > 0) {
+      // Keep logical sizes while allowing PIXI to apply device-pixel scaling
       this.app.renderer.resize(w, h);
       this.dirtyAll     = true;
       this.dirtyGrid    = true;
