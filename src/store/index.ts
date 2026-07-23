@@ -4,6 +4,7 @@ import { persist } from 'zustand/middleware';
 import { enableMapSet } from 'immer';
 
 enableMapSet();
+preloadCompositeComponents();
 
 import {
   type CircuitGraph, type Component, type Pin, type Net, type Wire,
@@ -15,6 +16,7 @@ import {
   addComponent, removeComponent, connectPins,
   addWireToNet, splitWire as splitWireOp,
 } from '../model/graph';
+import { preloadCompositeComponents } from '../model/library';
 import { genNetId, genComponentId, genPinId, genWireId } from '../model/ids';
 
 export type ToolMode = 'select' | 'wire' | 'pan';
