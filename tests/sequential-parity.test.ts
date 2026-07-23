@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { tick } from '../src/simulation/simulation.ts';
+import { evaluate, tick } from '../src/simulation/simulation.ts';
 import {
   bitToSignal,
   mkBit,
@@ -18,6 +18,10 @@ const KINDS = {
   JKFF: 13,
   SHIFT4: 16,
   CTR4: 17,
+  SHIFT_LEFT4: 23,
+  ASYNC_DOWN4: 27,
+  MOD6: 30,
+  DELAY4: 31,
 };
 
 function makeHarness(kind, dataNames, outputNames) {
@@ -151,4 +155,71 @@ test('counter and shift register JS and WASM traces match', () => {
   assert.deepEqual(shift.pulse([0]), [0, 1, 0, 0]);
   assert.deepEqual(shift.pulse([1]), [1, 0, 1, 0]);
   shift.free();
+});
+
+test('down counter, modulo counter, left shift, and delay traces match', () => {
+  const down = makeHarness('ASYNC_DOWN4', [], ['Q3', 'Q2', 'Q1', 'Q0']);
+  assert.deepEqual(down.pulse(), [1, 1, 1, 1]);
+  down.free();
+
+  const mod6 = makeHarness('MOD6', [], ['Q2', 'Q1', 'Q0']);
+  for (let i = 0; i < 5; i++) mod6.pulse();
+  assert.deepEqual(mod6.pulse(), [0, 0, 0]);
+  mod6.free();
+
+  const left = makeHarness('SHIFT_LEFT4', ['SIN'], ['Q3', 'Q2', 'Q1', 'Q0']);
+  assert.deepEqual(left.pulse([1]), [0, 0, 0, 1]);
+  assert.deepEqual(left.pulse([0]), [0, 0, 1, 0]);
+  left.free();
+
+  const delay = makeHarness('DELAY4', ['D'], ['Q']);
+  assert.deepEqual(delay.pulse([1]), [0]);
+  assert.deepEqual(delay.pulse([0]), [0]);
+  assert.deepEqual(delay.pulse([0]), [0]);
+  assert.deepEqual(delay.pulse([0]), [0]);
+  assert.deepEqual(delay.pulse([0]), [1]);
+  delay.free();
+});
+
+test('16:1 mux selects the same input in JS and WASM', () => {
+  const inputNames = ['S3', 'S2', 'S1', 'S0', ...Array.from({ length: 16 }, (_, i) => `I${i}`)];
+  registerCustomComponent({
+    kind: 'MUX16', width: 4, height: 20,
+    inputs: inputNames.map((name, index) => ({ name, offsetX: 0, offsetY: index + 1, width: 1 })),
+    outputs: [{ name: 'Y', offsetX: 4, offsetY: 1, width: 1 }],
+    custom: true,
+  });
+
+  const pins = {};
+  inputNames.forEach((name, index) => {
+    pins[`p${index}`] = {
+      id: `p${index}`, componentId: 'mux', name, direction: 'input',
+      localOffset: { x: 0, y: index + 1 }, netId: `n${index}`,
+    };
+  });
+  pins.out = {
+    id: 'out', componentId: 'mux', name: 'Y', direction: 'output',
+    localOffset: { x: 4, y: 1 }, netId: 'n20',
+  };
+
+  const bits = [1, 0, 1, 0, ...Array(16).fill(0)];
+  bits[4 + 10] = 1;
+  const values = Object.fromEntries(bits.map((bit, index) => [`n${index}`, mkBit(bit)]));
+  values.n20 = mkBit(0);
+  const graph = {
+    components: { mux: { id: 'mux', kind: 'MUX16', position: { x: 0, y: 0 }, rotation: 0, pinIds: [...inputNames.map((_, i) => `p${i}`), 'out'] } },
+    pins,
+    nets: Object.fromEntries(Array.from({ length: 21 }, (_, index) => [`n${index}`, { id: `n${index}`, pinIds: [], wireIds: [], junctionIds: [], value: values[`n${index}`] }])),
+    wires: {}, junctions: {}, componentOrder: ['mux'],
+  };
+
+  const js = evaluate(graph, values, 0);
+  const flat = {
+    components: [{ idx: 0, kind: 19, inputs: Array.from({ length: 20 }, (_, index) => index), output: [20], truth_table: [] }],
+    nets: Array.from({ length: 21 }, (_, idx) => ({ idx, value: idx < 20 ? bits[idx] : 0 })),
+  };
+  const wasm = new DeltaSim(JSON.stringify(flat));
+  assert.equal(signalToBit(js.n20), 1);
+  assert.equal(wasm.get_net_values()[20], 1);
+  wasm.free();
 });

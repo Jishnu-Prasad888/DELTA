@@ -193,50 +193,82 @@ impl Simulator {
             }
 
             let state = self.component_state[index].clone().unwrap_or_default();
-            let clock = read_component_input(component, &sampled_nets, 0);
-            let rising_edge = state.prev_clk.unwrap_or(LOW) == LOW && clock == HIGH;
+            let asynchronous = matches!(kind, GateKind::SrNor | GateKind::SrNand);
+            let clock = if asynchronous { LOW } else { read_component_input(component, &sampled_nets, 0) };
+            let should_update = asynchronous || (state.prev_clk.unwrap_or(LOW) == LOW && clock == HIGH);
             let mut updated = state.clone();
             updated.prev_clk = Some(clock);
 
-            if rising_edge {
+            if should_update {
                 let current_q = state
                     .q
                     .clone()
                     .unwrap_or_else(|| vec![LOW; component.output.len()]);
                 let q = match kind {
-                    GateKind::Dff => vec![read_component_input(component, &sampled_nets, 1)],
-                    GateKind::Tff => {
-                        vec![match read_component_input(component, &sampled_nets, 1) {
+                    GateKind::Dff => pair_outputs(
+                        read_component_input(component, &sampled_nets, 1),
+                        component.output.len(),
+                    ),
+                    GateKind::Tff => pair_outputs(
+                        match read_component_input(component, &sampled_nets, 1) {
                             LOW => current_q.first().copied().unwrap_or(LOW),
                             HIGH => invert_bit(current_q.first().copied().unwrap_or(LOW)),
                             _ => UNKNOWN,
-                        }]
-                    }
+                        },
+                        component.output.len(),
+                    ),
                     GateKind::Jkff => {
                         let j = read_component_input(component, &sampled_nets, 1);
                         let k = read_component_input(component, &sampled_nets, 2);
                         let current = current_q.first().copied().unwrap_or(LOW);
-                        vec![match (j, k) {
-                            (LOW, LOW) => current,
-                            (LOW, HIGH) => LOW,
-                            (HIGH, LOW) => HIGH,
-                            (HIGH, HIGH) => invert_bit(current),
-                            _ => UNKNOWN,
-                        }]
+                        pair_outputs(
+                            match (j, k) {
+                                (LOW, LOW) => current,
+                                (LOW, HIGH) => LOW,
+                                (HIGH, LOW) => HIGH,
+                                (HIGH, HIGH) => invert_bit(current),
+                                _ => UNKNOWN,
+                            },
+                            component.output.len(),
+                        )
                     }
                     GateKind::Srff => {
                         let set = read_component_input(component, &sampled_nets, 1);
                         let reset = read_component_input(component, &sampled_nets, 2);
                         let current = current_q.first().copied().unwrap_or(LOW);
-                        vec![match (set, reset) {
-                            (LOW, LOW) => current,
-                            (LOW, HIGH) => LOW,
-                            (HIGH, LOW) => HIGH,
-                            _ => UNKNOWN,
-                        }]
+                        pair_outputs(sr_value(set, reset, current), component.output.len())
+                    }
+                    GateKind::SrNor => {
+                        let set = read_component_input(component, &sampled_nets, 0);
+                        let reset = read_component_input(component, &sampled_nets, 1);
+                        pair_outputs(
+                            sr_value(set, reset, current_q.first().copied().unwrap_or(LOW)),
+                            component.output.len(),
+                        )
+                    }
+                    GateKind::SrNand => {
+                        let set = read_component_input(component, &sampled_nets, 0);
+                        let reset = read_component_input(component, &sampled_nets, 1);
+                        let current = current_q.first().copied().unwrap_or(LOW);
+                        pair_outputs(
+                            match (set, reset) {
+                                (HIGH, HIGH) => current,
+                                (LOW, HIGH) => HIGH,
+                                (HIGH, LOW) => LOW,
+                                _ => UNKNOWN,
+                            },
+                            component.output.len(),
+                        )
                     }
                     GateKind::Reg4 => (1..=4)
                         .map(|input| read_component_input(component, &sampled_nets, input))
+                        .collect(),
+                    GateKind::SrReg4 => (0..4)
+                        .map(|bit| {
+                            let set = read_component_input(component, &sampled_nets, bit + 1);
+                            let reset = read_component_input(component, &sampled_nets, bit + 5);
+                            sr_value(set, reset, current_q.get(bit).copied().unwrap_or(LOW))
+                        })
                         .collect(),
                     GateKind::Shift4 => vec![
                         read_component_input(component, &sampled_nets, 1),
@@ -244,15 +276,70 @@ impl Simulator {
                         current_q.get(1).copied().unwrap_or(LOW),
                         current_q.get(2).copied().unwrap_or(LOW),
                     ],
+                    GateKind::ShiftLeft4 => vec![
+                        current_q.get(1).copied().unwrap_or(LOW),
+                        current_q.get(2).copied().unwrap_or(LOW),
+                        current_q.get(3).copied().unwrap_or(LOW),
+                        read_component_input(component, &sampled_nets, 1),
+                    ],
+                    GateKind::Siso4 => {
+                        let fifo = state.fifo.clone().unwrap_or_else(|| vec![LOW; 4]);
+                        updated.fifo = Some(vec![
+                            read_component_input(component, &sampled_nets, 1),
+                            fifo[0], fifo[1], fifo[2],
+                        ]);
+                        vec![fifo[3]]
+                    }
+                    GateKind::Piso4 => {
+                        let fifo = state.fifo.clone().unwrap_or_else(|| vec![LOW; 4]);
+                        if read_component_input(component, &sampled_nets, 1) == LOW {
+                            let loaded: Vec<SigVal> = (2..=5)
+                                .map(|input| read_component_input(component, &sampled_nets, input))
+                                .collect();
+                            let output = loaded[0];
+                            updated.fifo = Some(loaded);
+                            vec![output]
+                        } else {
+                            updated.fifo = Some(vec![fifo[1], fifo[2], fifo[3], LOW]);
+                            vec![fifo[0]]
+                        }
+                    }
+                    GateKind::Pipo4 => {
+                        if read_component_input(component, &sampled_nets, 1) == LOW {
+                            (2..=5)
+                                .map(|input| read_component_input(component, &sampled_nets, input))
+                                .collect()
+                        } else {
+                            current_q
+                        }
+                    }
                     GateKind::Ctr4 => {
                         let count = (state.counter.unwrap_or(0) + 1) % 16;
                         updated.counter = Some(count);
-                        vec![
-                            ((count >> 3) & 1) as SigVal,
-                            ((count >> 2) & 1) as SigVal,
-                            ((count >> 1) & 1) as SigVal,
-                            (count & 1) as SigVal,
-                        ]
+                        counter_bits(count, 4)
+                    }
+                    GateKind::Ctr4Down => {
+                        let count = (state.counter.unwrap_or(0) + 15) % 16;
+                        updated.counter = Some(count);
+                        counter_bits(count, 4)
+                    }
+                    GateKind::Ring4 => {
+                        if current_q.iter().all(|value| *value != HIGH) {
+                            vec![HIGH, LOW, LOW, LOW]
+                        } else {
+                            vec![current_q[3], current_q[0], current_q[1], current_q[2]]
+                        }
+                    }
+                    GateKind::Johnson4 => vec![
+                        invert_bit(current_q.get(3).copied().unwrap_or(LOW)),
+                        current_q.first().copied().unwrap_or(LOW),
+                        current_q.get(1).copied().unwrap_or(LOW),
+                        current_q.get(2).copied().unwrap_or(LOW),
+                    ],
+                    GateKind::Mod6 => {
+                        let count = (state.counter.unwrap_or(0) + 1) % 6;
+                        updated.counter = Some(count);
+                        counter_bits(count, 3)
                     }
                     GateKind::Delay1 => {
                         let incoming = read_component_input(component, &sampled_nets, 1);
@@ -263,6 +350,23 @@ impl Simulator {
                             .copied()
                             .unwrap_or(LOW);
                         updated.fifo = Some(vec![incoming]);
+                        vec![delayed]
+                    }
+                    GateKind::Delay4 => {
+                        let mut fifo = state.fifo.clone().unwrap_or_else(|| vec![LOW; 4]);
+                        let delayed = fifo.remove(0);
+                        fifo.push(read_component_input(component, &sampled_nets, 1));
+                        updated.fifo = Some(fifo);
+                        vec![delayed]
+                    }
+                    GateKind::NotDelay1 => {
+                        let delayed = state
+                            .fifo
+                            .as_ref()
+                            .and_then(|fifo| fifo.first())
+                            .copied()
+                            .unwrap_or(HIGH);
+                        updated.fifo = Some(vec![invert_bit(read_component_input(component, &sampled_nets, 1))]);
                         vec![delayed]
                     }
                     _ => current_q,
@@ -309,19 +413,26 @@ fn initial_component_state(component: &FlatComponent) -> Option<ComponentState> 
     if !kind.is_sequential() {
         return None;
     }
+    let q = if matches!(kind, GateKind::Dff | GateKind::Tff | GateKind::Jkff | GateKind::Srff | GateKind::SrNor | GateKind::SrNand) && component.output.len() > 1 {
+        vec![LOW, HIGH]
+    } else {
+        vec![LOW; component.output.len()]
+    };
+    let fifo = match kind {
+        GateKind::Siso4 | GateKind::Piso4 | GateKind::Delay4 => Some(vec![LOW; 4]),
+        GateKind::Delay1 => Some(vec![LOW]),
+        GateKind::NotDelay1 => Some(vec![HIGH]),
+        _ => None,
+    };
     Some(ComponentState {
-        q: Some(vec![LOW; component.output.len()]),
+        q: Some(q),
         prev_clk: Some(LOW),
-        counter: if kind == GateKind::Ctr4 {
+        counter: if matches!(kind, GateKind::Ctr4 | GateKind::Ctr4Down | GateKind::Mod6) {
             Some(0)
         } else {
             None
         },
-        fifo: if kind == GateKind::Delay1 {
-            Some(vec![LOW])
-        } else {
-            None
-        },
+        fifo,
     })
 }
 
@@ -365,6 +476,29 @@ fn invert_bit(value: SigVal) -> SigVal {
     match value {
         LOW => HIGH,
         HIGH => LOW,
+        _ => UNKNOWN,
+    }
+}
+
+fn pair_outputs(value: SigVal, output_count: usize) -> Vec<SigVal> {
+    if output_count > 1 {
+        vec![value, invert_bit(value)]
+    } else {
+        vec![value]
+    }
+}
+
+fn counter_bits(value: u64, width: usize) -> Vec<SigVal> {
+    (0..width)
+        .map(|bit| ((value >> (width - bit - 1)) & 1) as SigVal)
+        .collect()
+}
+
+fn sr_value(set: SigVal, reset: SigVal, current: SigVal) -> SigVal {
+    match (set, reset) {
+        (LOW, LOW) => current,
+        (LOW, HIGH) => LOW,
+        (HIGH, LOW) => HIGH,
         _ => UNKNOWN,
     }
 }
@@ -462,5 +596,34 @@ mod tests {
         simulator.clock_tick();
         assert_eq!(&simulator.net_values[2..6], &[LOW, HIGH, LOW, LOW]);
         assert_eq!(simulator.net_values[6], HIGH);
+    }
+
+    #[test]
+    fn asynchronous_sr_latches_apply_active_levels() {
+        let mut nor = Simulator::new(&circuit(
+            vec![
+                component(0, GateKind::Input, vec![], vec![0]),
+                component(1, GateKind::Input, vec![], vec![1]),
+                component(2, GateKind::SrNor, vec![0, 1], vec![2, 3]),
+            ],
+            4,
+        ));
+        nor.set_input(0, HIGH);
+        assert_eq!(&nor.net_values[2..4], &[HIGH, LOW]);
+        nor.set_input(0, LOW);
+        nor.set_input(1, HIGH);
+        assert_eq!(&nor.net_values[2..4], &[LOW, HIGH]);
+
+        let mut nand = Simulator::new(&circuit(
+            vec![
+                component(0, GateKind::Input, vec![], vec![0]),
+                component(1, GateKind::Input, vec![], vec![1]),
+                component(2, GateKind::SrNand, vec![0, 1], vec![2, 3]),
+            ],
+            4,
+        ));
+        nand.set_input(1, HIGH);
+        nand.set_input(0, LOW);
+        assert_eq!(&nand.net_values[2..4], &[HIGH, LOW]);
     }
 }

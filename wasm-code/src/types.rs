@@ -92,6 +92,20 @@ pub enum GateKind {
     Shift4 = 16,
     Ctr4   = 17,
     Delay1 = 18,
+    Mux16  = 19,
+    SrNor  = 20,
+    SrNand = 21,
+    SrReg4 = 22,
+    ShiftLeft4 = 23,
+    Siso4  = 24,
+    Piso4  = 25,
+    Pipo4  = 26,
+    Ctr4Down = 27,
+    Ring4  = 28,
+    Johnson4 = 29,
+    Mod6   = 30,
+    Delay4 = 31,
+    NotDelay1 = 32,
     Custom = 255, // truth-table driven
 }
 
@@ -117,6 +131,20 @@ impl GateKind {
             16  => Self::Shift4,
             17  => Self::Ctr4,
             18  => Self::Delay1,
+            19  => Self::Mux16,
+            20  => Self::SrNor,
+            21  => Self::SrNand,
+            22  => Self::SrReg4,
+            23  => Self::ShiftLeft4,
+            24  => Self::Siso4,
+            25  => Self::Piso4,
+            26  => Self::Pipo4,
+            27  => Self::Ctr4Down,
+            28  => Self::Ring4,
+            29  => Self::Johnson4,
+            30  => Self::Mod6,
+            31  => Self::Delay4,
+            32  => Self::NotDelay1,
             _   => Self::Custom,
         }
     }
@@ -125,7 +153,11 @@ impl GateKind {
         matches!(
             self,
             Self::Dff | Self::Tff | Self::Jkff | Self::Srff |
-            Self::Reg4 | Self::Shift4 | Self::Ctr4 | Self::Delay1
+            Self::Reg4 | Self::Shift4 | Self::Ctr4 | Self::Delay1 |
+            Self::SrNor | Self::SrNand | Self::SrReg4 | Self::ShiftLeft4 |
+            Self::Siso4 | Self::Piso4 | Self::Pipo4 | Self::Ctr4Down |
+            Self::Ring4 | Self::Johnson4 | Self::Mod6 | Self::Delay4 |
+            Self::NotDelay1
         )
     }
 }

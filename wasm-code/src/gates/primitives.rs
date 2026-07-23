@@ -69,6 +69,16 @@ pub fn evaluate_primitive(
             vec![acc]
         }
 
+        GateKind::Mux16 => {
+            let mut selected = 0usize;
+            for i in 0..4 {
+                let bit = read_input(comp, net_values, i);
+                if bit > 1 { return write_outputs(comp, net_values, &[crate::types::UNKNOWN]); }
+                selected = (selected << 1) | bit as usize;
+            }
+            vec![read_input(comp, net_values, 4 + selected)]
+        }
+
         // All other kinds handled by the caller; return unchanged.
         _ => return false,
     };

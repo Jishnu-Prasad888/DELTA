@@ -158,6 +158,26 @@ export const GATE_KIND_MAP: Record<string, number> = {
   SHIFT4:   16,
   CTR4:     17,
   DELAY1:   18,
+  MUX16:    19,
+  SR_NOR:   20,
+  SR_NAND:  21,
+  SR_REG4:  22,
+  SHIFT_LEFT4: 23,
+  SISO4:    24,
+  PISO4:    25,
+  PIPO4:    26,
+  ASYNC_DOWN4: 27,
+  SYNC_DOWN4:  27,
+  RING4:    28,
+  JOHNSON4: 29,
+  MOD6:     30,
+  DELAY4:   31,
+  NOT_DELAY1: 32,
+  MASTER_SR: 14,
+  MASTER_JK: 13,
+  SIPO4:    16,
+  ASYNC_UP4: 17,
+  SYNC_UP4:  17,
   JUNCTION: 255, // treated as passthrough / ignored by engine
 };
 
@@ -204,7 +224,7 @@ export function graphToFlat(graph: CircuitGraph): FlatCircuit {
     const kindNum = GATE_KIND_MAP[comp.kind] ?? 255; // 255 = Custom
 
     // Attach truth table for custom (user-defined) components.
-    if (def?.custom && def.truthTable) {
+    if (def?.custom && def.truthTable && def.truthTable.length > 0) {
       const tableSize = Math.max(1, 1 << nIn);
       const tt: number[][] = Array.from({ length: tableSize }, () =>
         Array(outputNets.length).fill(2),

@@ -73,10 +73,11 @@ export function tick(
     const def  = getComponentDef(comp.kind);
     if (!def?.sequential) continue;
 
+    const asynchronousLatch = comp.kind === 'SR_NOR' || comp.kind === 'SR_NAND';
     const clkIdx = def.clockIndex ?? 0;
     const clkPin = comp.pinIds[clkIdx];
     const clkNet = graph.pins[clkPin]?.netId;
-    const clkVal = clkNet ? (signalToBit(firstPass[clkNet] ?? mkUnknown(1)) === 1 ? 1 : 0) : 0;
+    const clkVal = asynchronousLatch ? 0 : clkNet ? (signalToBit(firstPass[clkNet] ?? mkUnknown(1)) === 1 ? 1 : 0) : 0;
     const prevClk = nextState[cid]?.prevClk ?? 0;
 
     const edge = def.edge ?? 'rising';
@@ -84,16 +85,18 @@ export function tick(
       (edge === 'rising' && prevClk === 0 && clkVal === 1) ||
       (edge === 'falling' && prevClk === 1 && clkVal === 0) ||
       (edge === 'level-high' && clkVal === 1) ||
-      (edge === 'level-low' && clkVal === 0);
+      (edge === 'level-low' && clkVal === 0) || asynchronousLatch;
 
-    const dataInputs = def.inputs.slice(1).map((_, i) => {
-      const pinId = comp.pinIds[i + 1];
+    const firstDataPin = asynchronousLatch ? 0 : 1;
+    const dataInputs = def.inputs.slice(firstDataPin).map((_, i) => {
+      const pinId = comp.pinIds[i + firstDataPin];
       const pin = graph.pins[pinId];
       if (!pin?.netId) return mkUnknown(1);
       return firstPass[pin.netId] ?? mkUnknown(1);
     });
 
-    let latched = nextState[cid]?.q ?? def.outputs.map(() => 0);
+    const pairKinds = new Set(['DFF', 'TFF', 'JKFF', 'SRFF', 'SR_NOR', 'SR_NAND', 'MASTER_SR', 'MASTER_JK']);
+    let latched = nextState[cid]?.q ?? (pairKinds.has(comp.kind) ? [0, 1] : def.outputs.map(() => 0));
 
     if (edgeFired) {
       const getBit = (idx: number): 0 | 1 | 2 => {
@@ -101,31 +104,43 @@ export function tick(
         return value === 'X' ? 2 : value;
       };
       const invert = (value: number): 0 | 1 | 2 => value === 0 ? 1 : value === 1 ? 0 : 2;
+      const pair = (value: number): number[] => def.outputs.length > 1 ? [value, invert(value)] : [value];
 
       switch (comp.kind) {
         case 'DFF':
-          latched = [getBit(0)];
+          latched = pair(getBit(0));
           break;
         case 'TFF': {
           const toggle = getBit(0);
-          latched = [toggle === 2 ? 2 : toggle === 1 ? invert(latched[0] ?? 0) : (latched[0] ?? 0)];
+          latched = pair(toggle === 2 ? 2 : toggle === 1 ? invert(latched[0] ?? 0) : (latched[0] ?? 0));
           break;
         }
-        case 'JKFF': {
+        case 'JKFF':
+        case 'MASTER_JK': {
           const J = getBit(0); const K = getBit(1);
-          if (J === 0 && K === 0) latched = [latched[0] ?? 0];
-          else if (J === 0 && K === 1) latched = [0];
-          else if (J === 1 && K === 0) latched = [1];
-          else if (J === 1 && K === 1) latched = [invert(latched[0] ?? 0)];
-          else latched = [2];
+          if (J === 0 && K === 0) latched = pair(latched[0] ?? 0);
+          else if (J === 0 && K === 1) latched = pair(0);
+          else if (J === 1 && K === 0) latched = pair(1);
+          else if (J === 1 && K === 1) latched = pair(invert(latched[0] ?? 0));
+          else latched = pair(2);
           break;
         }
-        case 'SRFF': {
+        case 'SRFF':
+        case 'MASTER_SR':
+        case 'SR_NOR': {
           const S = getBit(0); const R = getBit(1);
-          if (S === 1 && R === 0) latched = [1];
-          else if (S === 0 && R === 1) latched = [0];
-          else if (S === 0 && R === 0) latched = [latched[0] ?? 0];
-          else latched = [2];
+          if (S === 1 && R === 0) latched = pair(1);
+          else if (S === 0 && R === 1) latched = pair(0);
+          else if (S === 0 && R === 0) latched = pair(latched[0] ?? 0);
+          else latched = pair(2);
+          break;
+        }
+        case 'SR_NAND': {
+          const S = getBit(0); const R = getBit(1);
+          if (S === 0 && R === 1) latched = pair(1);
+          else if (S === 1 && R === 0) latched = pair(0);
+          else if (S === 1 && R === 1) latched = pair(latched[0] ?? 0);
+          else latched = pair(2);
           break;
         }
         case 'REG4': {
@@ -135,7 +150,19 @@ export function tick(
           });
           break;
         }
-        case 'SHIFT4': {
+        case 'SR_REG4': {
+          latched = Array.from({ length: 4 }, (_, i) => {
+            const set = getBit(i);
+            const reset = getBit(i + 4);
+            if (set === 1 && reset === 0) return 1;
+            if (set === 0 && reset === 1) return 0;
+            if (set === 0 && reset === 0) return latched[i] ?? 0;
+            return 2;
+          });
+          break;
+        }
+        case 'SHIFT4':
+        case 'SIPO4': {
           const sin = getBit(0);
           const q0 = latched[0] ?? 0;
           const q1 = latched[1] ?? 0;
@@ -143,11 +170,64 @@ export function tick(
           latched = [sin, q0, q1, q2];
           break;
         }
-        case 'CTR4': {
+        case 'SHIFT_LEFT4': {
+          const sin = getBit(0);
+          latched = [latched[1] ?? 0, latched[2] ?? 0, latched[3] ?? 0, sin];
+          break;
+        }
+        case 'SISO4': {
+          const current = nextState[cid]?.fifo ?? [0, 0, 0, 0];
+          latched = [current[3] ?? 0];
+          nextState[cid] = { ...nextState[cid], fifo: [getBit(0), current[0] ?? 0, current[1] ?? 0, current[2] ?? 0] };
+          break;
+        }
+        case 'PISO4': {
+          const current = nextState[cid]?.fifo ?? [0, 0, 0, 0];
+          if (getBit(0) === 0) {
+            const loaded = [getBit(1), getBit(2), getBit(3), getBit(4)];
+            latched = [loaded[0]];
+            nextState[cid] = { ...nextState[cid], fifo: loaded };
+          } else {
+            latched = [current[0] ?? 0];
+            nextState[cid] = { ...nextState[cid], fifo: [current[1] ?? 0, current[2] ?? 0, current[3] ?? 0, 0] };
+          }
+          break;
+        }
+        case 'PIPO4': {
+          if (getBit(0) === 0) latched = [getBit(1), getBit(2), getBit(3), getBit(4)];
+          break;
+        }
+        case 'CTR4':
+        case 'ASYNC_UP4':
+        case 'SYNC_UP4': {
           const counter = (nextState[cid]?.counter ?? 0) + 1;
           const val = counter & 0b1111;
           latched = [ (val >> 3) & 1, (val >> 2) & 1, (val >> 1) & 1, val & 1 ];
           nextState[cid] = { ...nextState[cid], counter: counter % 16 };
+          break;
+        }
+        case 'ASYNC_DOWN4':
+        case 'SYNC_DOWN4': {
+          const counter = ((nextState[cid]?.counter ?? 0) + 15) % 16;
+          latched = [ (counter >> 3) & 1, (counter >> 2) & 1, (counter >> 1) & 1, counter & 1 ];
+          nextState[cid] = { ...nextState[cid], counter };
+          break;
+        }
+        case 'RING4': {
+          const current = latched.some(bit => bit === 1) ? latched : [1, 0, 0, 0];
+          latched = current === latched
+            ? [current[3] ?? 0, current[0] ?? 0, current[1] ?? 0, current[2] ?? 0]
+            : current;
+          break;
+        }
+        case 'JOHNSON4': {
+          latched = [invert(latched[3] ?? 0), latched[0] ?? 0, latched[1] ?? 0, latched[2] ?? 0];
+          break;
+        }
+        case 'MOD6': {
+          const counter = ((nextState[cid]?.counter ?? 0) + 1) % 6;
+          latched = [ (counter >> 2) & 1, (counter >> 1) & 1, counter & 1 ];
+          nextState[cid] = { ...nextState[cid], counter };
           break;
         }
         case 'DELAY1': {
@@ -156,6 +236,18 @@ export function tick(
           const out = fifo[0] ?? 0;
           latched = [out];
           nextState[cid] = { ...nextState[cid], fifo: [incoming] };
+          break;
+        }
+        case 'DELAY4': {
+          const fifo = nextState[cid]?.fifo ?? [0, 0, 0, 0];
+          latched = [fifo[0] ?? 0];
+          nextState[cid] = { ...nextState[cid], fifo: [...fifo.slice(1), getBit(0)] };
+          break;
+        }
+        case 'NOT_DELAY1': {
+          const fifo = nextState[cid]?.fifo ?? [1];
+          latched = [fifo[0] ?? 1];
+          nextState[cid] = { ...nextState[cid], fifo: [invert(getBit(0))] };
           break;
         }
         default: {
@@ -261,6 +353,12 @@ function computeGate(
 
     case 'BUFFER':
       return [inputs[0] ?? mkUnknown(1)];
+
+    case 'MUX16': {
+      if (inputs.slice(0, 4).some(value => value.unknown)) return [mkUnknown(1)];
+      const selected = inputs.slice(0, 4).reduce((index, value) => (index << 1) | (signalToBit(value) === 1 ? 1 : 0), 0);
+      return [inputs[4 + selected] ?? mkUnknown(1)];
+    }
 
     case 'AND': {
       if (inputs.some(v => signalToBit(v) === 0)) return [bitToSignal(0)];

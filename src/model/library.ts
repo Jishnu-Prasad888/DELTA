@@ -34,6 +34,33 @@ function muxDef(size: number): ComponentDef {
   return buildCustomComponentDef(`MUX${size}`, inputs, ['Y'], truthTable, `${size}:1 Multiplexer`, 'Mux/Demux');
 }
 
+function mux16Def(): ComponentDef {
+  return buildCustomComponentDef(
+    'MUX16',
+    ['S3', 'S2', 'S1', 'S0', ...Array.from({ length: 16 }, (_, i) => `I${i}`)],
+    ['Y'],
+    [],
+    '16:1 Multiplexer',
+    'Mux/Demux',
+  );
+}
+
+function primitiveGateDef(kind: 'NAND' | 'NOR' | 'XOR' | 'XNOR' | 'BUFFER'): ComponentDef {
+  const inputCount = kind === 'BUFFER' ? 1 : 2;
+  const inputs = inputCount === 1 ? ['A'] : ['A', 'B'];
+  const truthTable = enumerateTruthTable(inputCount, (bits) => {
+    const [a, b = 0] = bits;
+    switch (kind) {
+      case 'NAND': return [((a & b) ^ 1) as LogicBit];
+      case 'NOR': return [((a | b) ^ 1) as LogicBit];
+      case 'XOR': return [(a ^ b) as LogicBit];
+      case 'XNOR': return [((a ^ b) ^ 1) as LogicBit];
+      case 'BUFFER': return [a];
+    }
+  });
+  return buildCustomComponentDef(kind, inputs, ['Y'], truthTable, `${kind} Gate`, 'Gates');
+}
+
 function demuxDef(size: number, withEnable: boolean): ComponentDef {
   const selectBits = Math.log2(size);
   const selectNames = Array.from({ length: selectBits }, (_ , i) => `S${selectBits - i - 1}`);
@@ -198,7 +225,8 @@ function twoBitMultiplier(): ComponentDef {
 }
 
 const PREDEFINED_COMPONENTS: ComponentDef[] = [
-  muxDef(2), muxDef(4), muxDef(8),
+  primitiveGateDef('NAND'), primitiveGateDef('NOR'), primitiveGateDef('XOR'), primitiveGateDef('XNOR'), primitiveGateDef('BUFFER'),
+  muxDef(2), muxDef(4), muxDef(8), mux16Def(),
   demuxDef(2, true), demuxDef(4, false), demuxDef(8, false), demuxDef(16, false),
   decoderDef(2), decoderDef(3),
   encoderDef(4), encoderDef(8), priorityEncoder8(),
@@ -236,14 +264,39 @@ function sequentialComponents(): ComponentDef[] {
     group: 'Sequential',
   });
 
-  const dff = mk('DFF', ['CLK', 'D'], ['Q'], [{ inputs: [0], outputs: [0] }, { inputs: [1], outputs: [1] }], 'D Flip-Flop');
-  const tff = mk('TFF', ['CLK', 'T'], ['Q'], undefined, 'T Flip-Flop');
-  const jk  = mk('JKFF', ['CLK', 'J', 'K'], ['Q'], undefined, 'JK Flip-Flop');
-  const sr  = mk('SRFF', ['CLK', 'S', 'R'], ['Q'], undefined, 'SR Flip-Flop');
+  const pair = ['Q', "Q'"];
+  const dff = mk('DFF', ['CLK', 'D'], pair, undefined, 'D Flip-Flop');
+  const tff = mk('TFF', ['CLK', 'T'], pair, undefined, 'T Flip-Flop');
+  const jk  = mk('JKFF', ['CLK', 'J', 'K'], pair, undefined, 'JK Flip-Flop');
+  const sr  = mk('SRFF', ['CLK', 'S', 'R'], pair, undefined, 'Clocked SR Flip-Flop');
+  const srNor = mk('SR_NOR', ['S', 'R'], pair, undefined, 'SR Latch (NOR)');
+  const srNand = mk('SR_NAND', ['S', 'R'], pair, undefined, 'SR Latch (NAND, active-low)');
+  const masterSr = mk('MASTER_SR', ['CLK', 'S', 'R'], pair, undefined, 'Master-Slave SR Flip-Flop');
+  const masterJk = mk('MASTER_JK', ['CLK', 'J', 'K'], pair, undefined, 'Master-Slave JK Flip-Flop');
   const reg4 = mk('REG4', ['CLK', 'D3', 'D2', 'D1', 'D0'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Register');
-  const sh4 = mk('SHIFT4', ['CLK', 'SIN'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Shift Register');
+  const srReg4 = mk('SR_REG4', ['CLK', 'S3', 'S2', 'S1', 'S0', 'R3', 'R2', 'R1', 'R0'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit SR Register');
+  const sh4 = mk('SHIFT4', ['CLK', 'SIN'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Right Shift Register');
+  const shiftLeft = mk('SHIFT_LEFT4', ['CLK', 'SIN'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Left Shift Register');
+  const siso = mk('SISO4', ['CLK', 'SIN'], ['OUT'], undefined, '4-bit Serial-In Serial-Out Register');
+  const sipo = mk('SIPO4', ['CLK', 'SIN'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Serial-In Parallel-Out Register');
+  const piso = mk('PISO4', ['CLK', 'LOAD', 'I3', 'I2', 'I1', 'I0'], ['OUT'], undefined, '4-bit Parallel-In Serial-Out Register');
+  const pipo = mk('PIPO4', ['CLK', 'LOAD', 'I3', 'I2', 'I1', 'I0'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Parallel-In Parallel-Out Register');
   const ctr4 = mk('CTR4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Counter');
+  const asyncUp = mk('ASYNC_UP4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Asynchronous Up Counter');
+  const asyncDown = mk('ASYNC_DOWN4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Asynchronous Down Counter');
+  const syncUp = mk('SYNC_UP4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Synchronous Up Counter');
+  const syncDown = mk('SYNC_DOWN4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Synchronous Down Counter');
+  const ring = mk('RING4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Ring Counter');
+  const johnson = mk('JOHNSON4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Johnson Counter');
+  const mod6 = mk('MOD6', ['CLK'], ['Q2', 'Q1', 'Q0'], undefined, 'Modulo-6 Counter');
   const delay1 = mk('DELAY1', ['CLK', 'D'], ['Q'], undefined, '1-cycle Delay');
+  const delay4 = mk('DELAY4', ['CLK', 'D'], ['Q'], undefined, '4-cycle Delay Line');
+  const notDelay = mk('NOT_DELAY1', ['CLK', 'D'], ['Q'], undefined, '1-cycle Inverting Delay');
 
-  return [dff, tff, jk, sr, reg4, sh4, ctr4, delay1];
+  return [
+    srNor, srNand, sr, dff, jk, tff, masterSr, masterJk,
+    reg4, srReg4, sh4, shiftLeft, siso, sipo, piso, pipo,
+    ctr4, asyncUp, asyncDown, syncUp, syncDown, ring, johnson, mod6,
+    delay1, delay4, notDelay,
+  ];
 }
