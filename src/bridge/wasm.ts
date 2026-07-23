@@ -150,6 +150,14 @@ export const GATE_KIND_MAP: Record<string, number> = {
   XOR:      8,
   XNOR:     9,
   BUFFER:   10,
+  DFF:      11,
+  TFF:      12,
+  JKFF:     13,
+  SRFF:     14,
+  REG4:     15,
+  SHIFT4:   16,
+  CTR4:     17,
+  DELAY1:   18,
   JUNCTION: 255, // treated as passthrough / ignored by engine
 };
 

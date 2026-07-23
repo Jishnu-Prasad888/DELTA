@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build:wasm": "cd wasm-code && wasm-pack build --target web --release && cp -r pkg ../src/wasm",
+    "build:wasm": "cd wasm-code && wasm-pack build --target web --release && cp -r pkg/. ../src/wasm/",
     "build": "npm run build:wasm && tsc && vite build",
+    "test": "npm run test:parity && npm run test:rust",
+    "test:parity": "npm run build:wasm && node --experimental-strip-types --test tests/*.test.ts",
+    "test:rust": "cd wasm-code && cargo test",
     "preview": "vite preview"
   },
   "dependencies": {

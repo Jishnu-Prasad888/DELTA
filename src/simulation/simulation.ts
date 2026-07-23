@@ -8,10 +8,10 @@
 
 import type {
   CircuitGraph, ComponentId, NetId, PinId, SignalValue, LogicBitX,
-} from '../model/types';
-import { getComponentDef, mkUnknown, signalToBit, bitToSignal, signalEquals } from '../model/types';
-import type { StateMap } from '../model/state';
-import { emptyState } from '../model/state';
+} from '../model/types.ts';
+import { getComponentDef, mkUnknown, signalToBit, bitToSignal, signalEquals } from '../model/types.ts';
+import type { StateMap } from '../model/state.ts';
+import { emptyState } from '../model/state.ts';
 
 // ─── One recorded tick ────────────────────────────────────────────────────────
 export interface TickSnapshot {
@@ -96,21 +96,28 @@ export function tick(
     let latched = nextState[cid]?.q ?? def.outputs.map(() => 0);
 
     if (edgeFired) {
-      const getBit = (idx: number): 0 | 1 => (signalToBit(dataInputs[idx] ?? mkUnknown(1)) === 1 ? 1 : 0);
+      const getBit = (idx: number): 0 | 1 | 2 => {
+        const value = signalToBit(dataInputs[idx] ?? mkUnknown(1));
+        return value === 'X' ? 2 : value;
+      };
+      const invert = (value: number): 0 | 1 | 2 => value === 0 ? 1 : value === 1 ? 0 : 2;
 
       switch (comp.kind) {
         case 'DFF':
           latched = [getBit(0)];
           break;
-        case 'TFF':
-          latched = [getBit(0) === 1 ? ((latched[0] ?? 0) ^ 1) : (latched[0] ?? 0)];
+        case 'TFF': {
+          const toggle = getBit(0);
+          latched = [toggle === 2 ? 2 : toggle === 1 ? invert(latched[0] ?? 0) : (latched[0] ?? 0)];
           break;
+        }
         case 'JKFF': {
           const J = getBit(0); const K = getBit(1);
           if (J === 0 && K === 0) latched = [latched[0] ?? 0];
           else if (J === 0 && K === 1) latched = [0];
           else if (J === 1 && K === 0) latched = [1];
-          else latched = [((latched[0] ?? 0) ^ 1) as 0 | 1];
+          else if (J === 1 && K === 1) latched = [invert(latched[0] ?? 0)];
+          else latched = [2];
           break;
         }
         case 'SRFF': {
@@ -118,11 +125,14 @@ export function tick(
           if (S === 1 && R === 0) latched = [1];
           else if (S === 0 && R === 1) latched = [0];
           else if (S === 0 && R === 0) latched = [latched[0] ?? 0];
-          else latched = [latched[0] ?? 0];
+          else latched = [2];
           break;
         }
         case 'REG4': {
-          latched = dataInputs.slice(0, 4).map(v => signalToBit(v) === 1 ? 1 : 0);
+          latched = dataInputs.slice(0, 4).map(v => {
+            const bit = signalToBit(v);
+            return bit === 'X' ? 2 : bit;
+          });
           break;
         }
         case 'SHIFT4': {
@@ -167,11 +177,12 @@ export function tick(
       const pinId  = comp.pinIds[pinIdx];
       const pin    = graph.pins[pinId];
       if (!pin?.netId) return;
-      nextNets[pin.netId] = bitToSignal((latched[oi] ?? 0) as 0 | 1);
+      const value = latched[oi] ?? 0;
+      nextNets[pin.netId] = bitToSignal(value === 2 ? 'X' : value as 0 | 1);
     });
   }
 
-  const settled = evaluate(graph, nextNets, clockState, componentState);
+  const settled = evaluate(graph, nextNets, clockState, nextState);
   return { netValues: settled, componentState: nextState };
 }
 
@@ -197,6 +208,7 @@ export function evaluate(
       if (comp.kind === 'JUNCTION') continue;
       const def  = getComponentDef(comp.kind);
       if (!def) continue;
+      if (def.sequential) continue;
 
       // Collect input net values
       const inputVals: SignalValue[] = def.inputs.map((_, i) => {

@@ -2,82 +2,78 @@ pub(crate) mod topo;
 
 use crate::{
     gates::evaluate_gate,
+    sim_state::{empty_state, ComponentState},
     timing::TimingBuffer,
-    types::{FlatCircuit, FlatComponent, GateKind, SimSignals, SigVal, HIGH, LOW, UNKNOWN},
-    sim_state::{ComponentState, empty_state},
+    types::{FlatCircuit, FlatComponent, GateKind, SigVal, SimSignals, HIGH, LOW, UNKNOWN},
 };
 
 const MAX_PASSES: usize = 64;
 
 pub struct Simulator {
-    pub components:  Vec<FlatComponent>,
-    pub net_values:  Vec<SigVal>,
-    pub topo_order:  Vec<usize>,
-    pub tick:        u64,
+    pub components: Vec<FlatComponent>,
+    pub net_values: Vec<SigVal>,
+    pub topo_order: Vec<usize>,
+    pub tick: u64,
     pub clock_state: SigVal,
-    pub input_nets:  Vec<usize>,
-    pub overrides:   Vec<(usize, SigVal)>,
-    pub timing:      TimingBuffer,
-    // Placeholder for future stateful components
+    pub overrides: Vec<(usize, SigVal)>,
+    pub timing: TimingBuffer,
     pub component_state: Vec<Option<ComponentState>>,
 }
 
 impl Simulator {
     pub fn new(circuit: &FlatCircuit) -> Self {
-        let net_count  = circuit.nets.len();
-        let mut net_values: Vec<SigVal> = circuit
-            .nets
-            .iter()
-            .map(|n| n.value.min(2))
-            .collect();
-
+        let net_count = circuit.nets.len();
+        let mut net_values: Vec<SigVal> = circuit.nets.iter().map(|net| net.value.min(2)).collect();
         let max_ref = Self::max_net_ref(circuit);
         if net_count <= max_ref {
             net_values.resize(max_ref + 1, UNKNOWN);
         }
 
-        let topo_order = topo::topological_order(circuit);
+        let mut component_state = empty_state(circuit.components.len());
+        for (index, component) in circuit.components.iter().enumerate() {
+            component_state[index] = initial_component_state(component);
+        }
 
-        let input_nets = circuit
-            .components
-            .iter()
-            .filter(|c| GateKind::from_u8(c.kind) == GateKind::Input)
-            .flat_map(|c| c.output.iter().filter(|&&o| o >= 0).map(|&o| o as usize))
-            .collect();
-
-        let components = circuit.components.clone();
-
-        let mut sim = Self {
-            components,
+        let mut simulator = Self {
+            components: circuit.components.clone(),
             net_values,
-            topo_order,
-            tick:        0,
+            topo_order: topo::topological_order(circuit),
+            tick: 0,
             clock_state: LOW,
-            input_nets,
-            overrides:   Vec::new(),
-            timing:      TimingBuffer::new(net_count.max(max_ref + 1)),
-            component_state: empty_state(circuit.components.len()),
+            overrides: Vec::new(),
+            timing: TimingBuffer::new(net_count.max(max_ref + 1)),
+            component_state,
         };
 
-        sim.propagate();
-        sim.timing.record(sim.tick, &sim.net_values);
-        sim
+        simulator.propagate();
+        simulator
+            .timing
+            .record(simulator.tick, &simulator.net_values);
+        simulator
     }
 
     fn max_net_ref(circuit: &FlatCircuit) -> usize {
         let mut max = 0usize;
-        for c in &circuit.components {
-            for &i in &c.inputs { if i >= 0 { max = max.max(i as usize); } }
-            for &o in &c.output { if o >= 0 { max = max.max(o as usize); } }
+        for component in &circuit.components {
+            for &input in &component.inputs {
+                if input >= 0 {
+                    max = max.max(input as usize);
+                }
+            }
+            for &output in &component.output {
+                if output >= 0 {
+                    max = max.max(output as usize);
+                }
+            }
         }
         max
     }
 
-    pub fn step(&mut self, n: u32) {
-        for _ in 0..n {
+    pub fn step(&mut self, count: u32) {
+        for _ in 0..count {
             self.tick += 1;
             self.apply_overrides();
-            self.propagate();
+            self.cycle();
             self.timing.record(self.tick, &self.net_values);
         }
     }
@@ -86,19 +82,27 @@ impl Simulator {
         self.clock_state = if self.clock_state == HIGH { LOW } else { HIGH };
         self.tick += 1;
         self.apply_overrides();
-        self.propagate();
+        self.cycle();
         self.timing.record(self.tick, &self.net_values);
     }
 
     pub fn set_input(&mut self, net_idx: usize, value: SigVal) {
-        self.overrides.push((net_idx, value.min(1)));
+        if net_idx < self.net_values.len() {
+            self.net_values[net_idx] = value.min(1);
+            self.cycle();
+        }
     }
 
     pub fn reset(&mut self) {
         self.net_values.fill(UNKNOWN);
-        self.tick        = 0;
+        self.tick = 0;
         self.clock_state = LOW;
         self.overrides.clear();
+        self.component_state = self
+            .components
+            .iter()
+            .map(initial_component_state)
+            .collect();
         self.timing.clear(self.net_values.len());
         self.propagate();
         self.timing.record(0, &self.net_values);
@@ -106,36 +110,45 @@ impl Simulator {
 
     pub fn signals(&self) -> SimSignals {
         SimSignals {
-            net_values:  self.net_values.clone(),
-            tick:        self.tick,
+            net_values: self.net_values.clone(),
+            tick: self.tick,
             clock_state: self.clock_state,
         }
     }
 
     pub fn rebuild_topo(&mut self) {
-        let dummy = FlatCircuit {
+        let circuit = FlatCircuit {
             components: self.components.clone(),
-            nets:       Vec::new(),
+            nets: Vec::new(),
         };
-        self.topo_order = topo::topological_order(&dummy);
+        self.topo_order = topo::topological_order(&circuit);
     }
 
-    pub fn add_component(&mut self, comp: FlatComponent) {
-        for &i in comp.inputs.iter().chain(comp.output.iter()) {
-            if i >= 0 {
-                let idx = i as usize;
-                if idx >= self.net_values.len() {
-                    self.net_values.resize(idx + 1, UNKNOWN);
-                    self.timing.grow(idx + 1);
+    pub fn add_component(&mut self, component: FlatComponent) {
+        for &net in component.inputs.iter().chain(component.output.iter()) {
+            if net >= 0 {
+                let index = net as usize;
+                if index >= self.net_values.len() {
+                    self.net_values.resize(index + 1, UNKNOWN);
+                    self.timing.grow(index + 1);
                 }
             }
         }
-        self.components.push(comp);
+        self.component_state
+            .push(initial_component_state(&component));
+        self.components.push(component);
         self.rebuild_topo();
     }
 
     pub fn remove_component(&mut self, idx: usize) {
-        self.components.retain(|c| c.idx != idx);
+        if let Some(position) = self
+            .components
+            .iter()
+            .position(|component| component.idx == idx)
+        {
+            self.components.remove(position);
+            self.component_state.remove(position);
+        }
         self.rebuild_topo();
     }
 
@@ -150,31 +163,304 @@ impl Simulator {
     pub fn set_net_value(&mut self, net_idx: usize, value: SigVal) {
         if net_idx < self.net_values.len() {
             self.net_values[net_idx] = value;
+            self.cycle();
         }
     }
 
     fn apply_overrides(&mut self) {
         let overrides = std::mem::take(&mut self.overrides);
-        for (idx, val) in overrides {
-            if idx < self.net_values.len() {
-                self.net_values[idx] = val;
+        for (index, value) in overrides {
+            if index < self.net_values.len() {
+                self.net_values[index] = value;
             }
         }
     }
 
-    fn propagate(&mut self) {
-        for _pass in 0..MAX_PASSES {
-            let mut changed = false;
-            let order: Vec<usize> = self.topo_order.clone();
-            for &comp_idx in &order {
-                if let Some(comp) = self.components.get(comp_idx) {
-                    let comp = comp.clone();
-                    if evaluate_gate(&comp, &mut self.net_values, self.clock_state) {
-                        changed = true;
-                    }
-                }
+    fn cycle(&mut self) {
+        self.propagate();
+        self.update_sequential();
+        self.propagate();
+    }
+
+    fn update_sequential(&mut self) {
+        let sampled_nets = self.net_values.clone();
+        let mut next_state = self.component_state.clone();
+
+        for (index, component) in self.components.iter().enumerate() {
+            let kind = GateKind::from_u8(component.kind);
+            if !kind.is_sequential() {
+                continue;
             }
-            if !changed { break; }
+
+            let state = self.component_state[index].clone().unwrap_or_default();
+            let clock = read_component_input(component, &sampled_nets, 0);
+            let rising_edge = state.prev_clk.unwrap_or(LOW) == LOW && clock == HIGH;
+            let mut updated = state.clone();
+            updated.prev_clk = Some(clock);
+
+            if rising_edge {
+                let current_q = state
+                    .q
+                    .clone()
+                    .unwrap_or_else(|| vec![LOW; component.output.len()]);
+                let q = match kind {
+                    GateKind::Dff => vec![read_component_input(component, &sampled_nets, 1)],
+                    GateKind::Tff => {
+                        vec![match read_component_input(component, &sampled_nets, 1) {
+                            LOW => current_q.first().copied().unwrap_or(LOW),
+                            HIGH => invert_bit(current_q.first().copied().unwrap_or(LOW)),
+                            _ => UNKNOWN,
+                        }]
+                    }
+                    GateKind::Jkff => {
+                        let j = read_component_input(component, &sampled_nets, 1);
+                        let k = read_component_input(component, &sampled_nets, 2);
+                        let current = current_q.first().copied().unwrap_or(LOW);
+                        vec![match (j, k) {
+                            (LOW, LOW) => current,
+                            (LOW, HIGH) => LOW,
+                            (HIGH, LOW) => HIGH,
+                            (HIGH, HIGH) => invert_bit(current),
+                            _ => UNKNOWN,
+                        }]
+                    }
+                    GateKind::Srff => {
+                        let set = read_component_input(component, &sampled_nets, 1);
+                        let reset = read_component_input(component, &sampled_nets, 2);
+                        let current = current_q.first().copied().unwrap_or(LOW);
+                        vec![match (set, reset) {
+                            (LOW, LOW) => current,
+                            (LOW, HIGH) => LOW,
+                            (HIGH, LOW) => HIGH,
+                            _ => UNKNOWN,
+                        }]
+                    }
+                    GateKind::Reg4 => (1..=4)
+                        .map(|input| read_component_input(component, &sampled_nets, input))
+                        .collect(),
+                    GateKind::Shift4 => vec![
+                        read_component_input(component, &sampled_nets, 1),
+                        current_q.first().copied().unwrap_or(LOW),
+                        current_q.get(1).copied().unwrap_or(LOW),
+                        current_q.get(2).copied().unwrap_or(LOW),
+                    ],
+                    GateKind::Ctr4 => {
+                        let count = (state.counter.unwrap_or(0) + 1) % 16;
+                        updated.counter = Some(count);
+                        vec![
+                            ((count >> 3) & 1) as SigVal,
+                            ((count >> 2) & 1) as SigVal,
+                            ((count >> 1) & 1) as SigVal,
+                            (count & 1) as SigVal,
+                        ]
+                    }
+                    GateKind::Delay1 => {
+                        let incoming = read_component_input(component, &sampled_nets, 1);
+                        let delayed = state
+                            .fifo
+                            .as_ref()
+                            .and_then(|fifo| fifo.first())
+                            .copied()
+                            .unwrap_or(LOW);
+                        updated.fifo = Some(vec![incoming]);
+                        vec![delayed]
+                    }
+                    _ => current_q,
+                };
+                updated.q = Some(q);
+            }
+
+            next_state[index] = Some(updated);
         }
+
+        self.component_state = next_state;
+    }
+
+    fn propagate(&mut self) {
+        for _ in 0..MAX_PASSES {
+            let mut changed = false;
+            for &component_index in &self.topo_order {
+                let Some(component) = self.components.get(component_index).cloned() else {
+                    continue;
+                };
+                let kind = GateKind::from_u8(component.kind);
+                let component_changed = if kind.is_sequential() {
+                    let outputs = self
+                        .component_state
+                        .get(component_index)
+                        .and_then(|state| state.as_ref())
+                        .and_then(|state| state.q.as_deref())
+                        .unwrap_or(&[]);
+                    write_component_outputs(&component, &mut self.net_values, outputs)
+                } else {
+                    evaluate_gate(&component, &mut self.net_values, self.clock_state)
+                };
+                changed |= component_changed;
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+}
+
+fn initial_component_state(component: &FlatComponent) -> Option<ComponentState> {
+    let kind = GateKind::from_u8(component.kind);
+    if !kind.is_sequential() {
+        return None;
+    }
+    Some(ComponentState {
+        q: Some(vec![LOW; component.output.len()]),
+        prev_clk: Some(LOW),
+        counter: if kind == GateKind::Ctr4 {
+            Some(0)
+        } else {
+            None
+        },
+        fifo: if kind == GateKind::Delay1 {
+            Some(vec![LOW])
+        } else {
+            None
+        },
+    })
+}
+
+fn read_component_input(component: &FlatComponent, nets: &[SigVal], input: usize) -> SigVal {
+    component
+        .inputs
+        .get(input)
+        .and_then(|index| {
+            if *index < 0 {
+                None
+            } else {
+                nets.get(*index as usize)
+            }
+        })
+        .copied()
+        .unwrap_or(UNKNOWN)
+}
+
+fn write_component_outputs(
+    component: &FlatComponent,
+    nets: &mut [SigVal],
+    values: &[SigVal],
+) -> bool {
+    let mut changed = false;
+    for (position, output) in component.output.iter().enumerate() {
+        if *output < 0 {
+            continue;
+        }
+        if let Some(slot) = nets.get_mut(*output as usize) {
+            let value = values.get(position).copied().unwrap_or(UNKNOWN);
+            if *slot != value {
+                *slot = value;
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+fn invert_bit(value: SigVal) -> SigVal {
+    match value {
+        LOW => HIGH,
+        HIGH => LOW,
+        _ => UNKNOWN,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{FlatNet, GateKind};
+
+    fn component(idx: usize, kind: GateKind, inputs: Vec<i32>, output: Vec<i32>) -> FlatComponent {
+        FlatComponent {
+            idx,
+            kind: kind as u8,
+            inputs,
+            output,
+            truth_table: Vec::new(),
+        }
+    }
+
+    fn circuit(components: Vec<FlatComponent>, net_count: usize) -> FlatCircuit {
+        FlatCircuit {
+            components,
+            nets: (0..net_count)
+                .map(|idx| FlatNet { idx, value: LOW })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn dff_samples_only_on_rising_edges() {
+        let mut simulator = Simulator::new(&circuit(
+            vec![
+                component(0, GateKind::Clock, vec![], vec![0]),
+                component(1, GateKind::Input, vec![], vec![1]),
+                component(2, GateKind::Dff, vec![0, 1], vec![2]),
+            ],
+            3,
+        ));
+
+        simulator.set_input(1, HIGH);
+        simulator.clock_tick();
+        assert_eq!(simulator.net_values[2], HIGH);
+        simulator.clock_tick();
+        simulator.set_input(1, LOW);
+        assert_eq!(simulator.net_values[2], HIGH);
+        simulator.clock_tick();
+        assert_eq!(simulator.net_values[2], LOW);
+    }
+
+    #[test]
+    fn jk_toggles_and_counter_wraps() {
+        let mut simulator = Simulator::new(&circuit(
+            vec![
+                component(0, GateKind::Clock, vec![], vec![0]),
+                component(1, GateKind::Input, vec![], vec![1]),
+                component(2, GateKind::Input, vec![], vec![2]),
+                component(3, GateKind::Jkff, vec![0, 1, 2], vec![3]),
+                component(4, GateKind::Ctr4, vec![0], vec![4, 5, 6, 7]),
+            ],
+            8,
+        ));
+
+        simulator.set_input(1, HIGH);
+        simulator.set_input(2, HIGH);
+        simulator.clock_tick();
+        assert_eq!(simulator.net_values[3], HIGH);
+        simulator.clock_tick();
+        simulator.clock_tick();
+        assert_eq!(simulator.net_values[3], LOW);
+
+        for _ in 0..28 {
+            simulator.clock_tick();
+        }
+        assert_eq!(&simulator.net_values[4..8], &[LOW, LOW, LOW, LOW]);
+    }
+
+    #[test]
+    fn shift_register_and_delay_follow_golden_sequence() {
+        let mut simulator = Simulator::new(&circuit(
+            vec![
+                component(0, GateKind::Clock, vec![], vec![0]),
+                component(1, GateKind::Input, vec![], vec![1]),
+                component(2, GateKind::Shift4, vec![0, 1], vec![2, 3, 4, 5]),
+                component(3, GateKind::Delay1, vec![0, 1], vec![6]),
+            ],
+            7,
+        ));
+
+        simulator.set_input(1, HIGH);
+        simulator.clock_tick();
+        assert_eq!(&simulator.net_values[2..6], &[HIGH, LOW, LOW, LOW]);
+        assert_eq!(simulator.net_values[6], LOW);
+        simulator.clock_tick();
+        simulator.set_input(1, LOW);
+        simulator.clock_tick();
+        assert_eq!(&simulator.net_values[2..6], &[LOW, HIGH, LOW, LOW]);
+        assert_eq!(simulator.net_values[6], HIGH);
     }
 }

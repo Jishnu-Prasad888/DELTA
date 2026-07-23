@@ -84,6 +84,14 @@ pub enum GateKind {
     Xor    = 8,
     Xnor   = 9,
     Buffer = 10,
+    Dff    = 11,
+    Tff    = 12,
+    Jkff   = 13,
+    Srff   = 14,
+    Reg4   = 15,
+    Shift4 = 16,
+    Ctr4   = 17,
+    Delay1 = 18,
     Custom = 255, // truth-table driven
 }
 
@@ -101,8 +109,24 @@ impl GateKind {
             8   => Self::Xor,
             9   => Self::Xnor,
             10  => Self::Buffer,
+            11  => Self::Dff,
+            12  => Self::Tff,
+            13  => Self::Jkff,
+            14  => Self::Srff,
+            15  => Self::Reg4,
+            16  => Self::Shift4,
+            17  => Self::Ctr4,
+            18  => Self::Delay1,
             _   => Self::Custom,
         }
+    }
+
+    pub fn is_sequential(self) -> bool {
+        matches!(
+            self,
+            Self::Dff | Self::Tff | Self::Jkff | Self::Srff |
+            Self::Reg4 | Self::Shift4 | Self::Ctr4 | Self::Delay1
+        )
     }
 }
 
@@ -133,15 +157,6 @@ pub struct FlatNet {
 pub struct FlatCircuit {
     pub components: Vec<FlatComponent>,
     pub nets:       Vec<FlatNet>,
-}
-
-// ── Simulation snapshot ───────────────────────────────────────────────────────
-
-/// One point-in-time capture of every net value.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SimSnapshot {
-    pub tick:       u64,
-    pub net_values: Vec<SigVal>,
 }
 
 /// Full signals state returned to JS after each evaluation.
