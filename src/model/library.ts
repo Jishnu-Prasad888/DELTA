@@ -206,6 +206,7 @@ const PREDEFINED_COMPONENTS: ComponentDef[] = [
   comparator1(), comparator4(),
   parityGenEven4(), parityGenOdd4(), parityCheckerEven4(),
   twoBitMultiplier(),
+  ...sequentialComponents(),
 ];
 
 let registered = false;
@@ -214,4 +215,35 @@ export function preloadCompositeComponents(): void {
   if (registered) return;
   PREDEFINED_COMPONENTS.forEach(def => registerCustomComponent(def));
   registered = true;
+}
+
+// ─── Sequential components ────────────────────────────────────────────────────
+
+function sequentialComponents(): ComponentDef[] {
+  const mk = (
+    kind: string,
+    inputs: string[],
+    outputs: string[],
+    truth: TruthTableRow[] | undefined,
+    description: string,
+    opts?: { edge?: ComponentDef['edge']; clockIndex?: number },
+  ): ComponentDef => ({
+    ...buildCustomComponentDef(kind, inputs, outputs, truth ?? []),
+    sequential: true,
+    edge: opts?.edge ?? 'rising',
+    clockIndex: opts?.clockIndex ?? 0,
+    description,
+    group: 'Sequential',
+  });
+
+  const dff = mk('DFF', ['CLK', 'D'], ['Q'], [{ inputs: [0], outputs: [0] }, { inputs: [1], outputs: [1] }], 'D Flip-Flop');
+  const tff = mk('TFF', ['CLK', 'T'], ['Q'], undefined, 'T Flip-Flop');
+  const jk  = mk('JKFF', ['CLK', 'J', 'K'], ['Q'], undefined, 'JK Flip-Flop');
+  const sr  = mk('SRFF', ['CLK', 'S', 'R'], ['Q'], undefined, 'SR Flip-Flop');
+  const reg4 = mk('REG4', ['CLK', 'D3', 'D2', 'D1', 'D0'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Register');
+  const sh4 = mk('SHIFT4', ['CLK', 'SIN'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Shift Register');
+  const ctr4 = mk('CTR4', ['CLK'], ['Q3', 'Q2', 'Q1', 'Q0'], undefined, '4-bit Counter');
+  const delay1 = mk('DELAY1', ['CLK', 'D'], ['Q'], undefined, '1-cycle Delay');
+
+  return [dff, tff, jk, sr, reg4, sh4, ctr4, delay1];
 }

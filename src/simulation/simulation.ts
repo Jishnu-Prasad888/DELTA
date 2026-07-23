@@ -96,11 +96,66 @@ export function tick(
     let latched = nextState[cid]?.q ?? def.outputs.map(() => 0);
 
     if (edgeFired) {
-      if (def.truthTable) {
-        const row = def.truthTable.find(r =>
-          r.inputs.every((v, i) => v === 'X' || v === signalToBit(dataInputs[i] ?? mkUnknown(1)))
-        );
-        if (row) latched = row.outputs.map(o => (o === 'X' ? 0 : o));
+      const getBit = (idx: number): 0 | 1 => (signalToBit(dataInputs[idx] ?? mkUnknown(1)) === 1 ? 1 : 0);
+
+      switch (comp.kind) {
+        case 'DFF':
+          latched = [getBit(0)];
+          break;
+        case 'TFF':
+          latched = [getBit(0) === 1 ? ((latched[0] ?? 0) ^ 1) : (latched[0] ?? 0)];
+          break;
+        case 'JKFF': {
+          const J = getBit(0); const K = getBit(1);
+          if (J === 0 && K === 0) latched = [latched[0] ?? 0];
+          else if (J === 0 && K === 1) latched = [0];
+          else if (J === 1 && K === 0) latched = [1];
+          else latched = [((latched[0] ?? 0) ^ 1) as 0 | 1];
+          break;
+        }
+        case 'SRFF': {
+          const S = getBit(0); const R = getBit(1);
+          if (S === 1 && R === 0) latched = [1];
+          else if (S === 0 && R === 1) latched = [0];
+          else if (S === 0 && R === 0) latched = [latched[0] ?? 0];
+          else latched = [latched[0] ?? 0];
+          break;
+        }
+        case 'REG4': {
+          latched = dataInputs.slice(0, 4).map(v => signalToBit(v) === 1 ? 1 : 0);
+          break;
+        }
+        case 'SHIFT4': {
+          const sin = getBit(0);
+          const q0 = latched[0] ?? 0;
+          const q1 = latched[1] ?? 0;
+          const q2 = latched[2] ?? 0;
+          latched = [sin, q0, q1, q2];
+          break;
+        }
+        case 'CTR4': {
+          const counter = (nextState[cid]?.counter ?? 0) + 1;
+          const val = counter & 0b1111;
+          latched = [ (val >> 3) & 1, (val >> 2) & 1, (val >> 1) & 1, val & 1 ];
+          nextState[cid] = { ...nextState[cid], counter: counter % 16 };
+          break;
+        }
+        case 'DELAY1': {
+          const fifo = nextState[cid]?.fifo ?? [0];
+          const incoming = getBit(0);
+          const out = fifo[0] ?? 0;
+          latched = [out];
+          nextState[cid] = { ...nextState[cid], fifo: [incoming] };
+          break;
+        }
+        default: {
+          if (def.truthTable) {
+            const row = def.truthTable.find(r =>
+              r.inputs.every((v, i) => v === 'X' || v === signalToBit(dataInputs[i] ?? mkUnknown(1)))
+            );
+            if (row) latched = row.outputs.map(o => (o === 'X' ? 0 : o));
+          }
+        }
       }
       nextState[cid] = { ...nextState[cid], prevClk: clkVal, q: latched };
     } else {
