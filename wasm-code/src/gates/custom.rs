@@ -33,7 +33,7 @@ pub fn evaluate_custom(comp: &FlatComponent, net_values: &mut Vec<SigVal>) -> bo
 
     // Look up the truth-table row.
     let outputs: Vec<SigVal> = match comp.truth_table.get(row_idx) {
-        Some(row) => row.iter().map(|&b| b.min(1)).collect(),
+        Some(row) => row.iter().map(|&b| if b == 0 { 0 } else if b == 1 { 1 } else { UNKNOWN }).collect(),
         None      => vec![UNKNOWN; comp.output.len()],
     };
 

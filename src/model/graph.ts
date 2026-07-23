@@ -2,7 +2,7 @@ import {
   type CircuitGraph, type Component, type Pin, type Net, type Wire, type Junction,
   type ComponentId, type PinId, type NetId, type WireId, type JunctionId,
   type GateKind, type Vec2,
-  COMPONENT_DEFS, emptyGraph,
+  COMPONENT_DEFS, emptyGraph, mkUnknown,
 } from './types';
 import { genComponentId, genPinId, genNetId, genWireId, genJunctionId } from './ids';
 
@@ -97,7 +97,7 @@ export function connectPins(graph: CircuitGraph, pinAId: PinId, pinBId: PinId): 
   if (pinB.netId) return addPinToNet(graph, pinAId, pinB.netId);
 
   const netId = genNetId();
-  const net: Net = { id: netId, pinIds: [pinAId, pinBId], wireIds: [], junctionIds: [], value: 'X' };
+  const net: Net = { id: netId, pinIds: [pinAId, pinBId], wireIds: [], junctionIds: [], value: mkUnknown(1) };
   return {
     ...graph,
     nets: { ...graph.nets, [netId]: net } as CircuitGraph['nets'],
@@ -185,7 +185,7 @@ export function addWireToNet(
 ): { graph: CircuitGraph; wireId: WireId } {
   let net = graph.nets[netId];
   if (!net) {
-    net = { id: netId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' };
+    net = { id: netId, pinIds: [], wireIds: [], junctionIds: [], value: mkUnknown(1) };
   }
   const wireId = genWireId();
   const wire: Wire = {

@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { SimpleCircuit } from './netlist';
+import { mkUnknown } from './types';
 
 /**
  * Example circuit:
@@ -82,10 +83,10 @@ export const EXAMPLE_CIRCUIT = {
     "p_0008": { id: "p_0008", componentId: "c_0005", name: "D",   direction: "input",  localOffset: { x: 0, y: 1   }, netId: "n_0004" }
   },
   nets: {
-    "n_0001": { id: "n_0001", value: "X", pinIds: ["p_0001", "p_0003"], wireIds: ["w_0001"], junctionIds: [] },
-    "n_0002": { id: "n_0002", value: "X", pinIds: ["p_0002", "p_0004"], wireIds: ["w_0003"], junctionIds: [] },
-    "n_0003": { id: "n_0003", value: "X", pinIds: ["p_0005", "p_0006"], wireIds: ["w_0005"], junctionIds: [] },
-    "n_0004": { id: "n_0004", value: "X", pinIds: ["p_0007", "p_0008"], wireIds: ["w_0006"], junctionIds: [] }
+    "n_0001": { id: "n_0001", value: mkUnknown(1), pinIds: ["p_0001", "p_0003"], wireIds: ["w_0001"], junctionIds: [] },
+    "n_0002": { id: "n_0002", value: mkUnknown(1), pinIds: ["p_0002", "p_0004"], wireIds: ["w_0003"], junctionIds: [] },
+    "n_0003": { id: "n_0003", value: mkUnknown(1), pinIds: ["p_0005", "p_0006"], wireIds: ["w_0005"], junctionIds: [] },
+    "n_0004": { id: "n_0004", value: mkUnknown(1), pinIds: ["p_0007", "p_0008"], wireIds: ["w_0006"], junctionIds: [] }
   },
   wires: {
     "w_0001": { id: "w_0001", netId: "n_0001", from: { x: 4,  y: 4  }, to: { x: 8,  y: 4.5 }, fromPin: "p_0001", toPin: "p_0003" },

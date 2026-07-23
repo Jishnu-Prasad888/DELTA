@@ -52,6 +52,7 @@ import {
   mkPinId,
   mkNetId,
   mkWireId,
+  mkUnknown,
 } from './types';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -422,7 +423,7 @@ export function deserializeNetlist(json: string): CircuitGraph {
       pinIds,
       wireIds,
       junctionIds: [],
-      value:       'X',
+      value:       mkUnknown(1),
     };
 
     graph = {

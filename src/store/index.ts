@@ -9,7 +9,7 @@ import {
   type CircuitGraph, type Component, type Pin, type Net, type Wire,
   type ComponentId, type PinId, type NetId,
   type WireId, type GateKind, type Vec2,
-  emptyGraph, pinWorldPos,
+  emptyGraph, pinWorldPos, mkUnknown,
 } from '../model/types';
 import {
   addComponent, removeComponent, connectPins,
@@ -269,7 +269,7 @@ export const useStore = create<CircuitStore>()(
             ...g,
             nets: {
               ...g.nets,
-              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' },
+              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: mkUnknown(1) },
             },
           };
         }
@@ -354,7 +354,7 @@ export const useStore = create<CircuitStore>()(
             ...g,
             nets: {
               ...g.nets,
-              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' },
+              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: mkUnknown(1) },
             },
           };
         }
@@ -514,7 +514,9 @@ export const useStore = create<CircuitStore>()(
           if (!primaryId || !startPrimary) return;
           const delta = { x: pos.x - startPrimary.x, y: pos.y - startPrimary.y };
 
-          const updatedComponents = { ...s.graph.components } as CircuitGraph['components'];
+          const updatedComponents: Record<ComponentId, Component> = {
+            ...(s.graph.components as Record<ComponentId, Component>),
+          };
           const targets = s.interaction.dragSelection.length > 0 ? s.interaction.dragSelection : [primaryId];
           targets.forEach(cid => {
             const start = s.interaction.dragStartPositions[cid];
@@ -532,7 +534,9 @@ export const useStore = create<CircuitStore>()(
         if (!dragComponentId || !dragStartPos) { get().endDrag(); return; }
 
         const current = get().graph;
-        const preComponents = { ...current.components } as CircuitGraph['components'];
+          const preComponents: Record<ComponentId, Component> = {
+            ...(current.components as Record<ComponentId, Component>),
+          };
         const targets = dragSelection.length > 0 ? dragSelection : [dragComponentId];
         targets.forEach(cid => {
           const start = dragStartPositions[cid];
@@ -651,14 +655,16 @@ export const useStore = create<CircuitStore>()(
           if (netMap.has(oldNetId)) return netMap.get(oldNetId)!;
           const newNetId = genNetId();
           netMap.set(oldNetId, newNetId);
-          newNets[newNetId] = { id: newNetId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' } as Net;
+          newNets[newNetId] = { id: newNetId, pinIds: [], wireIds: [], junctionIds: [], value: mkUnknown(1) } as Net;
           return newNetId;
         };
 
         const addPinToNewNet = (pinId: PinId, netId: NetId) => {
           const net = newNets[netId];
           if (!net) return;
-          if (!net.pinIds.includes(pinId)) net.pinIds = [...net.pinIds, pinId] as PinId[];
+          if (!net.pinIds.includes(pinId)) {
+            newNets[netId] = { ...net, pinIds: [...net.pinIds, pinId] } as Net;
+          }
           const pin = newPins[pinId];
           if (pin) newPins[pinId] = { ...pin, netId };
         };
@@ -682,7 +688,10 @@ export const useStore = create<CircuitStore>()(
             toPin:   newToPin,
           } as any;
 
-          newNets[newNetId].wireIds = [...newNets[newNetId].wireIds, newWid];
+          const targetNet = newNets[newNetId];
+          if (targetNet) {
+            newNets[newNetId] = { ...targetNet, wireIds: [...targetNet.wireIds, newWid] } as Net;
+          }
           if (newFromPin) addPinToNewNet(newFromPin, newNetId);
           if (newToPin)   addPinToNewNet(newToPin, newNetId);
         }

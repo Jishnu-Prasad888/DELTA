@@ -173,7 +173,8 @@ export function graphToFlat(graph: CircuitGraph): FlatCircuit {
   const nets: FlatNet[] = netIds.map((id, i) => {
     const v = graph.nets[id].value;
     // Default unknown nets to LOW (0) so outputs are never mid-state on boot.
-    return { idx: i, value: (v === 1 ? 1 : 0) as SigVal };
+    const numeric = v.unknown ? 0 : ((v.value & 1) === 1 ? 1 : 0);
+    return { idx: i, value: numeric as SigVal };
   });
 
   const components: FlatComponent[] = compIds.map((cid, i) => {
@@ -195,7 +196,23 @@ export function graphToFlat(graph: CircuitGraph): FlatCircuit {
 
     // Attach truth table for custom (user-defined) components.
     if (def?.custom && def.truthTable) {
-      const tt = def.truthTable.map(row => row.outputs as number[]);
+      const tableSize = Math.max(1, 1 << nIn);
+      const tt: number[][] = Array.from({ length: tableSize }, () =>
+        Array(outputNets.length).fill(2),
+      );
+
+      for (let combo = 0; combo < tableSize; combo++) {
+        const bits = Array.from({ length: nIn }, (_, idx) =>
+          ((combo >> (nIn - idx - 1)) & 1) as 0 | 1,
+        );
+        const row = def.truthTable.find(r =>
+          r.inputs.length === nIn && r.inputs.every((v, i) => v === 'X' || v === bits[i])
+        );
+        if (row) {
+          tt[combo] = row.outputs.map(o => o === 'X' ? 2 : o as number);
+        }
+      }
+
       return { idx: i, kind: kindNum, inputs: inputNets, output: outputNets, truth_table: tt };
     }
 

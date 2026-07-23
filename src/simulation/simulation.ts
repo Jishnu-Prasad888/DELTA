@@ -7,18 +7,15 @@
  */
 
 import type {
-  CircuitGraph, ComponentId, NetId, PinId,
+  CircuitGraph, ComponentId, NetId, PinId, SignalValue, LogicBitX,
 } from '../model/types';
-import { getComponentDef } from '../model/types';
-
-// ─── Signal value ─────────────────────────────────────────────────────────────
-export type SigVal = 0 | 1 | 'X';
+import { getComponentDef, mkUnknown, signalToBit, bitToSignal, signalEquals } from '../model/types';
 
 // ─── One recorded tick ────────────────────────────────────────────────────────
 export interface TickSnapshot {
   tick: number;
   /** netId → value */
-  netValues: Record<string, SigVal>;
+  netValues: Record<string, SignalValue>;
 }
 
 // ─── Simulation state ─────────────────────────────────────────────────────────
@@ -26,7 +23,7 @@ export interface SimState {
   running:      boolean;
   tick:         number;
   /** netId → current value */
-  netValues:    Record<string, SigVal>;
+  netValues:    Record<string, SignalValue>;
   /** History ring-buffer (max MAX_HISTORY ticks) */
   history:      TickSnapshot[];
   clockHz:      number;   // target clock frequency in Hz (1–1000)
@@ -53,9 +50,9 @@ export function emptySimState(): SimState {
  */
 export function evaluate(
   graph: CircuitGraph,
-  netValues: Record<string, SigVal>,
+  netValues: Record<string, SignalValue>,
   clockState: 0 | 1,
-): Record<string, SigVal> {
+): Record<string, SignalValue> {
   const vals = { ...netValues };
   const MAX_PASSES = 20;
 
@@ -69,11 +66,11 @@ export function evaluate(
       if (!def) continue;
 
       // Collect input net values
-      const inputVals: SigVal[] = def.inputs.map((_, i) => {
+      const inputVals: SignalValue[] = def.inputs.map((_, i) => {
         const pinId = comp.pinIds[i];
         const pin   = graph.pins[pinId];
-        if (!pin?.netId) return 'X';
-        return vals[pin.netId] ?? 'X';
+        if (!pin?.netId) return mkUnknown(1);
+        return vals[pin.netId] ?? mkUnknown(1);
       });
 
       // Compute output(s)
@@ -86,8 +83,8 @@ export function evaluate(
         const pin    = graph.pins[pinId];
         if (!pin?.netId) return;
         const nid = pin.netId as string;
-        const newVal = outputVals[oi] ?? 'X';
-        if (vals[nid] !== newVal) { vals[nid] = newVal; changed = true; }
+        const newVal = outputVals[oi] ?? mkUnknown(1);
+        if (!vals[nid] || !signalEquals(vals[nid], newVal)) { vals[nid] = newVal; changed = true; }
       });
     }
 
@@ -99,79 +96,84 @@ export function evaluate(
 
 function computeGate(
   kind: string,
-  inputs: SigVal[],
+  inputs: SignalValue[],
   clockState: 0 | 1,
-  truthTable?: Array<{ inputs: (0 | 1)[]; outputs: (0 | 1)[] }>,
-): SigVal[] {
-  const hasX = inputs.some(v => v === 'X');
+  truthTable?: Array<{ inputs: LogicBitX[]; outputs: LogicBitX[] }>,
+): SignalValue[] {
+  const hasX = inputs.some(v => v.unknown);
+
+  const asBits = (idx: number): LogicBitX => signalToBit(inputs[idx] ?? mkUnknown(1));
 
   switch (kind) {
     case 'INPUT':
-      return [inputs[0] ?? 'X'];
+      return [inputs[0] ?? mkUnknown(1)];
 
     case 'OUTPUT':
       return [];  // sink only
 
     case 'CLOCK':
-      return [clockState];
+      return [bitToSignal(clockState as 0 | 1)];
+
+    case 'BUFFER':
+      return [inputs[0] ?? mkUnknown(1)];
 
     case 'AND': {
-      if (inputs.some(v => v === 0)) return [0];
-      if (hasX) return ['X'];
-      return [1];
+      if (inputs.some(v => signalToBit(v) === 0)) return [bitToSignal(0)];
+      if (hasX) return [mkUnknown(1)];
+      return [bitToSignal(1)];
     }
     case 'OR': {
-      if (inputs.some(v => v === 1)) return [1];
-      if (hasX) return ['X'];
-      return [0];
+      if (inputs.some(v => signalToBit(v) === 1)) return [bitToSignal(1)];
+      if (hasX) return [mkUnknown(1)];
+      return [bitToSignal(0)];
     }
     case 'NOT': {
-      if (hasX) return ['X'];
-      return [inputs[0] === 0 ? 1 : 0];
+      if (hasX) return [mkUnknown(1)];
+      return [bitToSignal(signalToBit(inputs[0]) === 0 ? 1 : 0)];
     }
     case 'NAND': {
-      if (inputs.some(v => v === 0)) return [1];
-      if (hasX) return ['X'];
-      return [0];
+      if (inputs.some(v => signalToBit(v) === 0)) return [bitToSignal(1)];
+      if (hasX) return [mkUnknown(1)];
+      return [bitToSignal(0)];
     }
     case 'NOR': {
-      if (inputs.some(v => v === 1)) return [0];
-      if (hasX) return ['X'];
-      return [1];
+      if (inputs.some(v => signalToBit(v) === 1)) return [bitToSignal(0)];
+      if (hasX) return [mkUnknown(1)];
+      return [bitToSignal(1)];
     }
     case 'XOR': {
-      if (hasX) return ['X'];
-      const ones = inputs.filter(v => v === 1).length;
-      return [ones % 2 === 1 ? 1 : 0];
+      if (hasX) return [mkUnknown(1)];
+      const ones = inputs.filter(v => signalToBit(v) === 1).length;
+      return [bitToSignal(ones % 2 === 1 ? 1 : 0)];
     }
     case 'XNOR': {
-      if (hasX) return ['X'];
-      const ones = inputs.filter(v => v === 1).length;
-      return [ones % 2 === 0 ? 1 : 0];
+      if (hasX) return [mkUnknown(1)];
+      const ones = inputs.filter(v => signalToBit(v) === 1).length;
+      return [bitToSignal(ones % 2 === 0 ? 1 : 0)];
     }
 
     default: {
       // Custom component: look up truth table
-      if (truthTable && !hasX) {
+      if (truthTable) {
         const row = truthTable.find(r =>
-          r.inputs.every((v, i) => v === inputs[i])
+          r.inputs.every((v, i) => v === 'X' || v === asBits(i))
         );
-        if (row) return row.outputs as SigVal[];
+        if (row) return row.outputs.map(o => bitToSignal(o));
       }
-      return inputs.map(() => 'X' as SigVal);
+      return inputs.map(() => mkUnknown(1));
     }
   }
 }
 
 // ─── Init net values from graph ───────────────────────────────────────────────
-export function initNetValues(graph: CircuitGraph): Record<string, SigVal> {
-  const vals: Record<string, SigVal> = {};
-  for (const nid in graph.nets) vals[nid] = 'X';
+export function initNetValues(graph: CircuitGraph): Record<string, SignalValue> {
+  const vals: Record<string, SignalValue> = {};
+  for (const nid in graph.nets) vals[nid] = mkUnknown(1);
   return vals;
 }
 
 // ─── Snapshot ─────────────────────────────────────────────────────────────────
-export function snapshot(tick: number, netValues: Record<string, SigVal>): TickSnapshot {
+export function snapshot(tick: number, netValues: Record<string, SignalValue>): TickSnapshot {
   return { tick, netValues: { ...netValues } };
 }
 
@@ -185,7 +187,7 @@ export interface SignalTrace {
   label:  string;
   kind:   'input' | 'output' | 'clock' | 'wire';
   netId:  string;
-  values: SigVal[];   // one per history tick
+  values: SignalValue[];   // one per history tick
   color?: string;
 }
 
@@ -211,7 +213,7 @@ export function extractTraces(graph: CircuitGraph, history: TickSnapshot[]): Sig
         if (!pin?.netId || seen.has(pin.netId)) return;
         seen.add(pin.netId);
 
-        const values = history.map(snap => snap.netValues[pin.netId as string] ?? 'X');
+        const values = history.map(snap => snap.netValues[pin.netId as string] ?? mkUnknown(1));
         let traceLabel = comp.label ? `${comp.label}.${pd.name}` : `${comp.kind}[${cid.slice(-4)}].${pd.name}`;
         if (comp.label && (comp.kind === 'INPUT' || comp.kind === 'OUTPUT' || comp.kind === 'CLOCK')) {
           traceLabel = comp.label;

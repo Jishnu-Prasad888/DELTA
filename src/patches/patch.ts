@@ -1,7 +1,8 @@
 import type {
   CircuitGraph, Component, Pin, Net, Wire, Junction,
-  ComponentId, PinId, NetId, WireId, JunctionId, Vec2, GateKind,
+  ComponentId, PinId, NetId, WireId, JunctionId, Vec2, GateKind, SignalValue,
 } from '../model/types';
+import { signalEquals } from '../model/types';
 
 // ─── Patch operations ─────────────────────────────────────────────────────────
 export type GraphPatch =
@@ -17,7 +18,7 @@ export type GraphPatch =
   | { op: 'ADD_JUNCTION';     junction: Junction }
   | { op: 'REMOVE_JUNCTION';  id: JunctionId }
   | { op: 'SET_PIN_NET';      pinId: PinId; netId: NetId | null }
-  | { op: 'SET_NET_VALUE';    netId: NetId; value: 0 | 1 | 'X' };
+  | { op: 'SET_NET_VALUE';    netId: NetId; value: SignalValue };
 
 // ─── Transaction: a named batch of patches ───────────────────────────────────
 export interface Transaction {
@@ -80,7 +81,7 @@ export function diffGraphs(prev: CircuitGraph, next: CircuitGraph): GraphPatch[]
   // Net value changes
   for (const id in next.nets) {
     const nid = id as NetId;
-    if (prev.nets[nid] && prev.nets[nid].value !== next.nets[nid].value) {
+    if (prev.nets[nid] && !signalEquals(prev.nets[nid].value, next.nets[nid].value)) {
       patches.push({ op: 'SET_NET_VALUE', netId: nid, value: next.nets[nid].value });
     }
   }

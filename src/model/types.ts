@@ -47,11 +47,21 @@ export interface PinDef {
   readonly name: string;
   readonly offsetX: number;
   readonly offsetY: number;
+  readonly width: number;
 }
 
+export type LogicBit = 0 | 1;
+export type LogicBitX = LogicBit | 'X';
+
 export interface TruthTableRow {
-  inputs: (0 | 1)[];
-  outputs: (0 | 1)[];
+  inputs: LogicBitX[];
+  outputs: LogicBitX[];
+}
+
+export interface SignalValue {
+  readonly width: number;
+  readonly value: number;
+  readonly unknown: boolean;
 }
 
 // ─── Circuit Entities ─────────────────────────────────────────────────────────
@@ -80,7 +90,7 @@ export interface Net {
   readonly pinIds: readonly PinId[];
   readonly wireIds: readonly WireId[];
   readonly junctionIds: readonly JunctionId[];
-  readonly value: 0 | 1 | 'X';
+  readonly value: SignalValue;
 }
 
 export interface Wire {
@@ -122,44 +132,44 @@ export const emptyGraph = (): CircuitGraph => ({
 export const BUILTIN_COMPONENT_DEFS: Record<BuiltinGateKind, ComponentDef> = {
   AND: {
     kind: 'AND', width: 4, height: 3,
-    inputs:  [{ name: 'A', offsetX: 0, offsetY: 0.5 }, { name: 'B', offsetX: 0, offsetY: 2.5 }],
-    outputs: [{ name: 'Y', offsetX: 4, offsetY: 1.5 }],
+    inputs:  [{ name: 'A', offsetX: 0, offsetY: 0.5, width: 1 }, { name: 'B', offsetX: 0, offsetY: 2.5, width: 1 }],
+    outputs: [{ name: 'Y', offsetX: 4, offsetY: 1.5, width: 1 }],
     group: 'Gates',
   },
   OR: {
     kind: 'OR', width: 4, height: 3,
-    inputs:  [{ name: 'A', offsetX: 0, offsetY: 0.5 }, { name: 'B', offsetX: 0, offsetY: 2.5 }],
-    outputs: [{ name: 'Y', offsetX: 4, offsetY: 1.5 }],
+    inputs:  [{ name: 'A', offsetX: 0, offsetY: 0.5, width: 1 }, { name: 'B', offsetX: 0, offsetY: 2.5, width: 1 }],
+    outputs: [{ name: 'Y', offsetX: 4, offsetY: 1.5, width: 1 }],
     group: 'Gates',
   },
   NOT: {
     kind: 'NOT', width: 3, height: 2,
-    inputs:  [{ name: 'A', offsetX: 0, offsetY: 1 }],
-    outputs: [{ name: 'Y', offsetX: 3, offsetY: 1 }],
+    inputs:  [{ name: 'A', offsetX: 0, offsetY: 1, width: 1 }],
+    outputs: [{ name: 'Y', offsetX: 3, offsetY: 1, width: 1 }],
     group: 'Gates',
   },
   INPUT: {
     kind: 'INPUT', width: 2, height: 2,
     inputs:  [],
-    outputs: [{ name: 'Q', offsetX: 2, offsetY: 1 }],
+    outputs: [{ name: 'Q', offsetX: 2, offsetY: 1, width: 1 }],
     group: 'I/O',
   },
   OUTPUT: {
     kind: 'OUTPUT', width: 2, height: 2,
-    inputs:  [{ name: 'D', offsetX: 0, offsetY: 1 }],
+    inputs:  [{ name: 'D', offsetX: 0, offsetY: 1, width: 1 }],
     outputs: [],
     group: 'I/O',
   },
   CLOCK: {
     kind: 'CLOCK', width: 2, height: 2,
     inputs:  [],
-    outputs: [{ name: 'Q', offsetX: 2, offsetY: 1 }],
+    outputs: [{ name: 'Q', offsetX: 2, offsetY: 1, width: 1 }],
     group: 'Clock',
   },
   JUNCTION: {
     kind: 'JUNCTION', width: 0.5, height: 0.5,
     inputs:  [],
-    outputs: [{ name: '', offsetX: 0, offsetY: 0 }],
+    outputs: [{ name: '', offsetX: 0, offsetY: 0, width: 1 }],
     group: 'Misc',
   },
 };
@@ -229,13 +239,40 @@ export function buildCustomComponentDef(
     name,
     offsetX: 0,
     offsetY: (i + 1) * inputSpacing,
+    width: 1,
   }));
 
   const outputs: PinDef[] = outputNames.map((name, i) => ({
     name,
     offsetX: width,
     offsetY: (i + 1) * outputSpacing,
+    width: 1,
   }));
 
   return { kind, width, height, inputs, outputs, custom: true, truthTable, description, group };
+}
+
+// ─── Signal helpers ───────────────────────────────────────────────────────────
+
+export function mkUnknown(width = 1): SignalValue {
+  return { width, value: 0, unknown: true };
+}
+
+export function mkBit(val: LogicBit, width = 1): SignalValue {
+  const masked = val & 1;
+  return { width, value: masked, unknown: false };
+}
+
+export function signalEquals(a: SignalValue, b: SignalValue): boolean {
+  return a.width === b.width && a.unknown === b.unknown && a.value === b.value;
+}
+
+export function signalToBit(val: SignalValue): LogicBitX {
+  if (val.unknown) return 'X';
+  return ((val.value & 1) === 1 ? 1 : 0) as LogicBit;
+}
+
+export function bitToSignal(bit: LogicBitX, width = 1): SignalValue {
+  if (bit === 'X') return mkUnknown(width);
+  return mkBit(bit, width);
 }

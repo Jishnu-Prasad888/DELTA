@@ -23,6 +23,8 @@ import { usePanelSplitStore } from "../store/panelSplitStore";
 import type { PanelMode, PanelTab } from "../types/panel";
 import { SplitPane } from "./SplitPane";
 
+export type { PanelMode, PanelTab } from "../types/panel";
+
 // SigVal as used by WASM: 0=LOW, 1=HIGH, 2=UNKNOWN
 type SigVal = 0 | 1 | 2;
 
