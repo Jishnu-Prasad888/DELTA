@@ -11,6 +11,16 @@ DELTA is a modern, web-based digital logic circuit simulator and analyzer, origi
 - **State Persistence**: Your circuit designs are automatically saved locally and restored seamlessly across browser refreshes.
 - **Modern UI**: Built with a sleek, responsive interface using Tailwind CSS.
 
+## Component Library
+
+- **Logic gates**: AND, OR, NOT, NAND, NOR, XOR, XNOR, and buffer.
+- **Routing and encoding**: 2/4/8/16-input multiplexers, 2/4/8/16-output demultiplexers, decoders, encoders, and an 8:3 priority encoder with valid output.
+- **Arithmetic and checking**: half/full adders and subtractors, 2-bit multiplier, 1-bit/4-bit comparators, and even/odd parity components.
+- **Sequential logic**: NOR/NAND SR latches; clocked SR, D, JK, T, and master-slave flip-flops; D/SR and serial/parallel registers; up/down, ring, Johnson, and modulo-6 counters.
+- **Timing elements**: deterministic one-cycle and four-cycle FIFO delays plus a one-cycle inverting delay.
+
+Sequential components use their own `CLK` pins and are rising-edge triggered. All state changes for an edge commit simultaneously, followed by combinational settling. Delay elements use simulation ticks rather than wall-clock propagation time. Pins carry width metadata and the internal signal model is bus-capable, but the current UI constrains every component to one-bit pins.
+
 ## 🛠️ Technology Stack
 
 - **Frontend Framework**: [React 18](https://reactjs.org/)

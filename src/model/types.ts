@@ -38,6 +38,7 @@ export interface ComponentDef {
   readonly inputs: readonly PinDef[];
   readonly outputs: readonly PinDef[];
   readonly custom?: boolean;
+  readonly library?: boolean;
   readonly truthTable?: TruthTableRow[];
   readonly description?: string;
   readonly group?: string;

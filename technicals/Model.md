@@ -10,6 +10,8 @@ The `model` module (`src/model/`) defines the fundamental data structures, types
 - **`ComponentDef`**: The static blueprint for every component. It has been expanded to include:
   - `truthTable`: Pre-baked input/output mappings for custom logical definitions.
   - `group`: Categorical metadata utilized by the Sidebar to sort components.
+  - `sequential`, `edge`, and `clockIndex`: State-transition metadata shared by both solver implementations.
+- **Pin widths and signals**: Every `PinDef` declares a width. Current library pins use width 1, while `SignalValue` stores width, numeric value, and unknown state so buses can be introduced without replacing the signal model.
 - **`JUNCTION`**: Registered as a true component type of 0.5x0.5 size. Unlike pure visual indicators, representing wire intersections as standard `Component` nodes enables uniform deletion, selection, and tracking logic.
 - **`_customDefs`**: A mutable, session-local registry for custom component definitions created at runtime. Exposes getters and an `unregisterCustomComponent` hook.
 

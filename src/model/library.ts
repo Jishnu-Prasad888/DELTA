@@ -241,7 +241,7 @@ let registered = false;
 
 export function preloadCompositeComponents(): void {
   if (registered) return;
-  PREDEFINED_COMPONENTS.forEach(def => registerCustomComponent(def));
+  PREDEFINED_COMPONENTS.forEach(def => registerCustomComponent({ ...def, library: true }));
   registered = true;
 }
 
