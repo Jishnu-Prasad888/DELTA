@@ -32,6 +32,7 @@ mod gates;
 mod sim;
 mod timing;
 mod types;
+mod sim_state;
 
 use wasm_bindgen::prelude::*;
 use crate::{

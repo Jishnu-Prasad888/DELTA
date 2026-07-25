@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { CircuitGraph } from '../model/types';
+import type { CircuitGraph, SignalValue } from '../model/types';
 import {
-  mkComponentId, mkPinId, mkNetId, mkWireId, mkJunctionId,
+  mkComponentId, mkPinId, mkNetId, mkWireId, mkJunctionId, mkUnknown, mkBit,
 } from '../model/types';
 
 // ─── Zod schemas ──────────────────────────────────────────────────────────────
@@ -26,12 +26,18 @@ const PinSchema = z.object({
   netId:       z.string().nullable(),
 });
 
+const SignalValueSchema = z.object({
+  width:   z.number(),
+  value:   z.number(),
+  unknown: z.boolean(),
+});
+
 const NetSchema = z.object({
   id:           z.string(),
   pinIds:       z.array(z.string()),
   wireIds:      z.array(z.string()),
   junctionIds:  z.array(z.string()),
-  value:        z.union([z.literal(0), z.literal(1), z.literal('X')]),
+  value:        z.union([z.literal(0), z.literal(1), z.literal('X'), SignalValueSchema]),
 });
 
 const WireSchema = z.object({
@@ -65,12 +71,26 @@ type CircuitFile = z.infer<typeof CircuitFileSchema>;
 
 // ─── Serialize ────────────────────────────────────────────────────────────────
 export function serializeGraph(graph: CircuitGraph, name?: string): string {
+  const nets = Object.fromEntries(
+    Object.entries(graph.nets).map(([k, v]) => [
+      k,
+      {
+        ...v,
+        value: {
+          width: v.value.width,
+          value: Number(v.value.value),
+          unknown: v.value.unknown,
+        },
+      },
+    ]),
+  );
+
   const file: CircuitFile = {
     version: 1,
     name,
     components: graph.components as unknown as CircuitFile['components'],
     pins:       graph.pins as unknown as CircuitFile['pins'],
-    nets:       graph.nets as unknown as CircuitFile['nets'],
+    nets:       nets as unknown as CircuitFile['nets'],
     wires:      graph.wires as unknown as CircuitFile['wires'],
     junctions:  graph.junctions as unknown as CircuitFile['junctions'],
     componentOrder: [...graph.componentOrder] as string[],
@@ -102,11 +122,20 @@ export function deserializeGraph(json: string): CircuitGraph {
     ])
   );
 
+  const parseValue = (val: SignalValue | 0 | 1 | 'X'): SignalValue => {
+    if (typeof val === 'object') {
+      return { width: val.width, value: val.value, unknown: val.unknown };
+    }
+    if (val === 'X') return mkUnknown(1);
+    return mkBit(val, 1);
+  };
+
   const nets = Object.fromEntries(
     Object.entries(file.nets).map(([k, v]) => [
       mkNetId(k),
       {
         ...v,
+        value: parseValue(v.value as any),
         id: mkNetId(v.id),
         pinIds: v.pinIds.map(mkPinId),
         wireIds: v.wireIds.map(mkWireId),

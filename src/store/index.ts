@@ -4,17 +4,19 @@ import { persist } from 'zustand/middleware';
 import { enableMapSet } from 'immer';
 
 enableMapSet();
+preloadCompositeComponents();
 
 import {
   type CircuitGraph, type Component, type Pin, type Net, type Wire,
   type ComponentId, type PinId, type NetId,
   type WireId, type GateKind, type Vec2,
-  emptyGraph, pinWorldPos,
+  emptyGraph, pinWorldPos, mkUnknown,
 } from '../model/types';
 import {
   addComponent, removeComponent, connectPins,
-  addWireToNet, splitWire as splitWireOp,
+  addWireToNet, renameIoComponent as renameIoComponentOp, splitWire as splitWireOp,
 } from '../model/graph';
+import { preloadCompositeComponents } from '../model/library';
 import { genNetId, genComponentId, genPinId, genWireId } from '../model/ids';
 
 export type ToolMode = 'select' | 'wire' | 'pan';
@@ -76,6 +78,7 @@ interface CircuitStore {
   canRedo: boolean;
 
   addComponent:        (kind: GateKind, position: Vec2) => ComponentId;
+  renameIoComponent:   (id: ComponentId, name: string) => string | null;
   removeSelected:      () => void;
   connectPins:         (pinA: PinId, pinB: PinId) => void;
   startWireDraw:       (from: Vec2, pinId?: PinId) => void;
@@ -99,7 +102,7 @@ interface CircuitStore {
   updateDrag:          (pos: Vec2) => void;
   commitDrag:          () => void;
   endDrag:             () => void;
-  loadGraph:           (graph: CircuitGraph) => void;
+  loadGraph:           (graph: CircuitGraph, options?: { preserveViewport?: boolean }) => void;
   resetGraph:          () => void;
   undo:                () => void;
   redo:                () => void;
@@ -167,6 +170,19 @@ export const useStore = create<CircuitStore>()(
         const result = addComponent(prev, kind, position);
         set(s => { pushHistory(s, prev); s.graph = result.graph; });
         return result.componentId;
+      },
+
+      renameIoComponent: (id, name) => {
+        const prev = get().graph;
+        const result = renameIoComponentOp(prev, id, name);
+        if (result.error) return result.error;
+        if (result.graph === prev) return null;
+
+        set(s => {
+          pushHistory(s, prev);
+          s.graph = result.graph;
+        });
+        return null;
       },
 
       removeSelected: () => {
@@ -269,7 +285,7 @@ export const useStore = create<CircuitStore>()(
             ...g,
             nets: {
               ...g.nets,
-              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' },
+              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: mkUnknown(1) },
             },
           };
         }
@@ -354,7 +370,7 @@ export const useStore = create<CircuitStore>()(
             ...g,
             nets: {
               ...g.nets,
-              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' },
+              [wd.netId]: { id: wd.netId, pinIds: [], wireIds: [], junctionIds: [], value: mkUnknown(1) },
             },
           };
         }
@@ -514,7 +530,9 @@ export const useStore = create<CircuitStore>()(
           if (!primaryId || !startPrimary) return;
           const delta = { x: pos.x - startPrimary.x, y: pos.y - startPrimary.y };
 
-          const updatedComponents = { ...s.graph.components } as CircuitGraph['components'];
+          const updatedComponents: Record<ComponentId, Component> = {
+            ...(s.graph.components as Record<ComponentId, Component>),
+          };
           const targets = s.interaction.dragSelection.length > 0 ? s.interaction.dragSelection : [primaryId];
           targets.forEach(cid => {
             const start = s.interaction.dragStartPositions[cid];
@@ -532,7 +550,9 @@ export const useStore = create<CircuitStore>()(
         if (!dragComponentId || !dragStartPos) { get().endDrag(); return; }
 
         const current = get().graph;
-        const preComponents = { ...current.components } as CircuitGraph['components'];
+          const preComponents: Record<ComponentId, Component> = {
+            ...(current.components as Record<ComponentId, Component>),
+          };
         const targets = dragSelection.length > 0 ? dragSelection : [dragComponentId];
         targets.forEach(cid => {
           const start = dragStartPositions[cid];
@@ -651,14 +671,16 @@ export const useStore = create<CircuitStore>()(
           if (netMap.has(oldNetId)) return netMap.get(oldNetId)!;
           const newNetId = genNetId();
           netMap.set(oldNetId, newNetId);
-          newNets[newNetId] = { id: newNetId, pinIds: [], wireIds: [], junctionIds: [], value: 'X' } as Net;
+          newNets[newNetId] = { id: newNetId, pinIds: [], wireIds: [], junctionIds: [], value: mkUnknown(1) } as Net;
           return newNetId;
         };
 
         const addPinToNewNet = (pinId: PinId, netId: NetId) => {
           const net = newNets[netId];
           if (!net) return;
-          if (!net.pinIds.includes(pinId)) net.pinIds = [...net.pinIds, pinId] as PinId[];
+          if (!net.pinIds.includes(pinId)) {
+            newNets[netId] = { ...net, pinIds: [...net.pinIds, pinId] } as Net;
+          }
           const pin = newPins[pinId];
           if (pin) newPins[pinId] = { ...pin, netId };
         };
@@ -682,7 +704,10 @@ export const useStore = create<CircuitStore>()(
             toPin:   newToPin,
           } as any;
 
-          newNets[newNetId].wireIds = [...newNets[newNetId].wireIds, newWid];
+          const targetNet = newNets[newNetId];
+          if (targetNet) {
+            newNets[newNetId] = { ...targetNet, wireIds: [...targetNet.wireIds, newWid] } as Net;
+          }
           if (newFromPin) addPinToNewNet(newFromPin, newNetId);
           if (newToPin)   addPinToNewNet(newToPin, newNetId);
         }
@@ -705,13 +730,15 @@ export const useStore = create<CircuitStore>()(
       },
 
       // ── Load / Reset ────────────────────────────────────────────────────────
-      loadGraph: (graph) => {
+      loadGraph: (graph, options) => {
         const prev = get().graph;
         set(s => {
+          const viewport = options?.preserveViewport ? { ...s.interaction.viewport } : null;
           pushHistory(s, prev);
           s.graph = graph;
           s.selection = defaultSelection();
           s.interaction = defaultInteraction();
+          if (viewport) s.interaction.viewport = viewport;
         });
       },
 

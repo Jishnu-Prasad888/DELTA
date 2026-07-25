@@ -84,6 +84,28 @@ pub enum GateKind {
     Xor    = 8,
     Xnor   = 9,
     Buffer = 10,
+    Dff    = 11,
+    Tff    = 12,
+    Jkff   = 13,
+    Srff   = 14,
+    Reg4   = 15,
+    Shift4 = 16,
+    Ctr4   = 17,
+    Delay1 = 18,
+    Mux16  = 19,
+    SrNor  = 20,
+    SrNand = 21,
+    SrReg4 = 22,
+    ShiftLeft4 = 23,
+    Siso4  = 24,
+    Piso4  = 25,
+    Pipo4  = 26,
+    Ctr4Down = 27,
+    Ring4  = 28,
+    Johnson4 = 29,
+    Mod6   = 30,
+    Delay4 = 31,
+    NotDelay1 = 32,
     Custom = 255, // truth-table driven
 }
 
@@ -101,8 +123,42 @@ impl GateKind {
             8   => Self::Xor,
             9   => Self::Xnor,
             10  => Self::Buffer,
+            11  => Self::Dff,
+            12  => Self::Tff,
+            13  => Self::Jkff,
+            14  => Self::Srff,
+            15  => Self::Reg4,
+            16  => Self::Shift4,
+            17  => Self::Ctr4,
+            18  => Self::Delay1,
+            19  => Self::Mux16,
+            20  => Self::SrNor,
+            21  => Self::SrNand,
+            22  => Self::SrReg4,
+            23  => Self::ShiftLeft4,
+            24  => Self::Siso4,
+            25  => Self::Piso4,
+            26  => Self::Pipo4,
+            27  => Self::Ctr4Down,
+            28  => Self::Ring4,
+            29  => Self::Johnson4,
+            30  => Self::Mod6,
+            31  => Self::Delay4,
+            32  => Self::NotDelay1,
             _   => Self::Custom,
         }
+    }
+
+    pub fn is_sequential(self) -> bool {
+        matches!(
+            self,
+            Self::Dff | Self::Tff | Self::Jkff | Self::Srff |
+            Self::Reg4 | Self::Shift4 | Self::Ctr4 | Self::Delay1 |
+            Self::SrNor | Self::SrNand | Self::SrReg4 | Self::ShiftLeft4 |
+            Self::Siso4 | Self::Piso4 | Self::Pipo4 | Self::Ctr4Down |
+            Self::Ring4 | Self::Johnson4 | Self::Mod6 | Self::Delay4 |
+            Self::NotDelay1
+        )
     }
 }
 
@@ -133,15 +189,6 @@ pub struct FlatNet {
 pub struct FlatCircuit {
     pub components: Vec<FlatComponent>,
     pub nets:       Vec<FlatNet>,
-}
-
-// ── Simulation snapshot ───────────────────────────────────────────────────────
-
-/// One point-in-time capture of every net value.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SimSnapshot {
-    pub tick:       u64,
-    pub net_values: Vec<SigVal>,
 }
 
 /// Full signals state returned to JS after each evaluation.

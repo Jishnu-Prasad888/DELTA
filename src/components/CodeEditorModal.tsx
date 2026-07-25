@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import Editor, { type Monaco } from "@monaco-editor/react";
 import { useStore } from "../store";
 import { serializeNetlist, deserializeNetlist } from "../model/netlist";
+import { preserveComponentLayout } from "../model/graph";
 import { saveCircuitCode, loadCircuitCode } from "../services/codeDatabase";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -539,6 +540,7 @@ interface CodeEditorModalProps {
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   onMinWidthChange?: (width: number) => void;
+  onRequestSplit?: () => void;
 }
 
 export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = false, onToggleCollapse, onMinWidthChange }: CodeEditorModalProps) {
@@ -739,8 +741,8 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     try {
       await saveCircuitCode(code);
-      const parsedGraph = deserializeNetlist(code);
-      loadGraph(parsedGraph);
+      const parsedGraph = preserveComponentLayout(deserializeNetlist(code), graph);
+      loadGraph(parsedGraph, { preserveViewport: true });
       setUnsavedCode(null);
       setHasUserEdits(false);
       setSaveState("saved");
@@ -751,7 +753,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
       setSaveState("error");
       saveTimerRef.current = setTimeout(() => setSaveState("idle"), 3000);
     }
-  }, [code, loadGraph, pushError]);
+  }, [code, graph, loadGraph, pushError]);
 
   const handleClose = () => {
     setUnsavedCode(code);
@@ -792,7 +794,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     const model = editor.getModel();
     if (!model) return;
     const matches = model.findMatches(findQuery, true, findCaseSensitive, false, null, false);
-    const edits = matches.map(m => ({ range: m.range, text: replaceQuery }));
+    const edits = matches.map((m: any) => ({ range: m.range, text: replaceQuery }));
     editor.pushUndoStop();
     model.pushEditOperations([], edits, () => null);
     editor.pushUndoStop();
@@ -907,7 +909,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     const matches = model.findMatches(findQuery, true, false, false, null, false);
     setFindMatches(matches.length);
 
-    const newDecos = matches.map(m => ({
+    const newDecos = matches.map((m: any) => ({
       range: m.range,
       options: {
         inlineClassName: 'code-find-hit',
@@ -918,7 +920,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
 
     const sel = editor.getSelection();
     if (sel) {
-      const idx = matches.findIndex(m => m.range.equalsRange(sel));
+      const idx = matches.findIndex((m: any) => m.range.equalsRange(sel));
       setFindIndex(idx >= 0 ? idx + 1 : 0);
     } else {
       setFindIndex(matches.length > 0 ? 1 : 0);
@@ -1228,7 +1230,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
                   const sel = editor.getSelection();
                   let idx = 0;
                   if (sel) {
-                    const current = matches.findIndex(m => m.range.equalsRange(sel));
+                    const current = matches.findIndex((m: any) => m.range.equalsRange(sel));
                     idx = current >= 0 ? (current + 1) % matches.length : 0;
                   }
                   editor.revealRangeInCenter(matches[idx].range);
@@ -1245,7 +1247,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
                   const sel = editor.getSelection();
                   let idx = matches.length - 1;
                   if (sel) {
-                    const current = matches.findIndex(m => m.range.equalsRange(sel));
+                    const current = matches.findIndex((m: any) => m.range.equalsRange(sel));
                     idx = current >= 0 ? (current - 1 + matches.length) % matches.length : matches.length - 1;
                   }
                   editor.revealRangeInCenter(matches[idx].range);
@@ -1288,10 +1290,9 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
             onChange={handleCodeChange}
             onMount={handleEditorMount}
             theme={theme.monacoTheme}
-            options={{
-              minimap: { enabled: false },
-              fontSize: fontSize,
-              fontSize: fontSize,
+              options={{
+               minimap: { enabled: false },
+               fontSize: fontSize,
               fontFamily: fontFamily,
               fontLigatures: true,
               lineNumbers: "on",

@@ -10,9 +10,13 @@ interface PaletteItem {
   icon: React.ReactNode;
   custom?: boolean;
   group?: string;
+  description?: string;
 }
 
-const GROUP_ORDER = ['Gates', 'I/O', 'Clock'];
+const GROUP_ORDER = [
+  'Gates', 'Mux/Demux', 'Decoders', 'Arithmetic', 'Comparators',
+  'Parity', 'Sequential', 'I/O', 'Clock',
+];
 
 type SidebarSectionId = 'tools' | 'search' | 'components';
 
@@ -140,8 +144,9 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
         kind: def.kind,
         label: def.kind,
         icon: <CustomIcon label={def.kind} inputs={def.inputs.length} outputs={def.outputs.length} />,
-        custom: true,
+        custom: !def.library,
         group: def.group || 'Custom',
+        description: def.description,
       }))
     );
   }, []);
@@ -262,13 +267,26 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
     search: {
       content: (
         <div className="clay-panel p-3">
-          <input
-            type="text"
-            placeholder="Search components..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-3 py-2 text-[12px] font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
-          />
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Search components..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg pl-3 pr-9 py-2 text-[12px] font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear component search"
+                title="Clear search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel)] transition-colors"
+              >
+                ×
+              </button>
+            )}
+          </div>
         </div>
       ),
     },
@@ -499,7 +517,7 @@ function PaletteCard({ item, onDragStart, onClick, onDelete }: PaletteCardProps)
         draggable
         onDragStart={e => onDragStart(e, item.kind)}
         onClick={onClick}
-        title={`${item.label} — drag to canvas or click to place`}
+        title={`${item.label}${item.description ? `: ${item.description}` : ''} - drag to canvas or click to place`}
         className="w-full flex flex-col items-center gap-2 p-3 rounded-2xl bg-[var(--panel)] hover:bg-[var(--panel-soft)] border border-[var(--border)] hover:border-[var(--accent)] transition-all group cursor-grab active:cursor-grabbing shadow-[var(--shadow)]"
       >
         <div className="w-10 h-10 flex items-center justify-center text-[var(--accent)] group-hover:scale-110 transition-transform">

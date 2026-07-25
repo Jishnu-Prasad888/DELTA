@@ -1,7 +1,7 @@
 import {
   mkComponentId, mkPinId, mkNetId, mkWireId, mkJunctionId,
   type ComponentId, type PinId, type NetId, type WireId, type JunctionId
-} from './types';
+} from './types.ts';
 
 // Deterministic, monotonic ID counters (reset per session)
 let _seq = 0;

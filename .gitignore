@@ -1,4 +1,5 @@
 node_modules/
+dist/
 bak_outputs/
 bhak.py
 to.md
