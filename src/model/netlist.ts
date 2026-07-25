@@ -53,7 +53,7 @@ import {
   mkNetId,
   mkWireId,
   mkUnknown,
-} from './types';
+} from './types.ts';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 

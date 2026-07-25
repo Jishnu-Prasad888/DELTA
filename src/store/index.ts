@@ -102,7 +102,7 @@ interface CircuitStore {
   updateDrag:          (pos: Vec2) => void;
   commitDrag:          () => void;
   endDrag:             () => void;
-  loadGraph:           (graph: CircuitGraph) => void;
+  loadGraph:           (graph: CircuitGraph, options?: { preserveViewport?: boolean }) => void;
   resetGraph:          () => void;
   undo:                () => void;
   redo:                () => void;
@@ -730,13 +730,15 @@ export const useStore = create<CircuitStore>()(
       },
 
       // ── Load / Reset ────────────────────────────────────────────────────────
-      loadGraph: (graph) => {
+      loadGraph: (graph, options) => {
         const prev = get().graph;
         set(s => {
+          const viewport = options?.preserveViewport ? { ...s.interaction.viewport } : null;
           pushHistory(s, prev);
           s.graph = graph;
           s.selection = defaultSelection();
           s.interaction = defaultInteraction();
+          if (viewport) s.interaction.viewport = viewport;
         });
       },
 

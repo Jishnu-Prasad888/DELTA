@@ -151,6 +151,34 @@ export function getIoNameIssues(graph: CircuitGraph): IoNameIssues {
   };
 }
 
+export function preserveComponentLayout(graph: CircuitGraph, previous: CircuitGraph): CircuitGraph {
+  const previousByLabel = new Map<string, Component>();
+  for (const component of Object.values(previous.components)) {
+    if (component.label) previousByLabel.set(component.label, component);
+  }
+
+  let changed = false;
+  const components = { ...graph.components } as Record<ComponentId, Component>;
+  for (const component of Object.values(graph.components)) {
+    const prior = component.label ? previousByLabel.get(component.label) : undefined;
+    if (!prior) continue;
+    if (
+      component.position.x === prior.position.x &&
+      component.position.y === prior.position.y &&
+      component.rotation === prior.rotation
+    ) continue;
+
+    components[component.id] = {
+      ...component,
+      position: prior.position,
+      rotation: prior.rotation,
+    };
+    changed = true;
+  }
+
+  return changed ? { ...graph, components } : graph;
+}
+
 // ─── removeComponent ──────────────────────────────────────────────────────────
 export function removeComponent(graph: CircuitGraph, componentId: ComponentId): CircuitGraph {
   const comp = graph.components[componentId];

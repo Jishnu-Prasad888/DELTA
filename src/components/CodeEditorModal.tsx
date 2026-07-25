@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import Editor, { type Monaco } from "@monaco-editor/react";
 import { useStore } from "../store";
 import { serializeNetlist, deserializeNetlist } from "../model/netlist";
+import { preserveComponentLayout } from "../model/graph";
 import { saveCircuitCode, loadCircuitCode } from "../services/codeDatabase";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -740,8 +741,8 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     try {
       await saveCircuitCode(code);
-      const parsedGraph = deserializeNetlist(code);
-      loadGraph(parsedGraph);
+      const parsedGraph = preserveComponentLayout(deserializeNetlist(code), graph);
+      loadGraph(parsedGraph, { preserveViewport: true });
       setUnsavedCode(null);
       setHasUserEdits(false);
       setSaveState("saved");
@@ -752,7 +753,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
       setSaveState("error");
       saveTimerRef.current = setTimeout(() => setSaveState("idle"), 3000);
     }
-  }, [code, loadGraph, pushError]);
+  }, [code, graph, loadGraph, pushError]);
 
   const handleClose = () => {
     setUnsavedCode(code);
