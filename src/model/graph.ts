@@ -3,8 +3,24 @@ import {
   type ComponentId, type PinId, type NetId, type WireId, type JunctionId,
   type GateKind, type Vec2,
   COMPONENT_DEFS, emptyGraph, mkUnknown,
-} from './types';
-import { genComponentId, genPinId, genNetId, genWireId, genJunctionId } from './ids';
+} from './types.ts';
+import { genComponentId, genPinId, genNetId, genWireId, genJunctionId } from './ids.ts';
+
+export type IoComponent = Component & { readonly kind: 'INPUT' | 'OUTPUT' };
+
+export interface IoNameIssues {
+  readonly missingCount: number;
+  readonly duplicateNames: readonly string[];
+}
+
+export function isIoComponent(component: Component | undefined): component is IoComponent {
+  return component?.kind === 'INPUT' || component?.kind === 'OUTPUT';
+}
+
+function canonicalizeIoName(name: string | undefined): { label: string; key: string } {
+  const label = name?.trim() ?? '';
+  return { label, key: label.toLowerCase() };
+}
 
 function omitKey<T>(obj: Record<string, T>, key: string): Record<string, T> {
   const next = { ...obj };
@@ -34,12 +50,19 @@ export function addComponent(
   let prefix = kind as string;
   if (kind === 'INPUT') prefix = 'IN';
   else if (kind === 'OUTPUT') prefix = 'OP';
+  const ioKind = kind === 'INPUT' || kind === 'OUTPUT';
+  const normalizedPrefix = prefix.toLowerCase();
 
   let max = 0;
   for (const id in graph.components) {
     const c = graph.components[id as ComponentId];
-    if (c.kind === kind && c.label?.startsWith(`${prefix} `)) {
-      const num = parseInt(c.label.slice(prefix.length + 1), 10);
+    const sharesNameScope = ioKind ? isIoComponent(c) : c.kind === kind;
+    const existingLabel = c.label?.trim();
+    const hasMatchingPrefix = ioKind
+      ? existingLabel?.toLowerCase().startsWith(`${normalizedPrefix} `)
+      : existingLabel?.startsWith(`${prefix} `);
+    if (sharesNameScope && hasMatchingPrefix && existingLabel) {
+      const num = parseInt(existingLabel.slice(prefix.length + 1), 10);
       if (!isNaN(num) && num > max) max = num;
     }
   }
@@ -62,6 +85,69 @@ export function addComponent(
       pins: { ...graph.pins, ...newPinMap } as CircuitGraph['pins'],
       componentOrder: [...graph.componentOrder, componentId],
     },
+  };
+}
+
+export function renameIoComponent(
+  graph: CircuitGraph,
+  componentId: ComponentId,
+  name: string,
+): { graph: CircuitGraph; error: string | null } {
+  const component = graph.components[componentId];
+  if (!isIoComponent(component)) {
+    return { graph, error: 'Only inputs and outputs can be renamed.' };
+  }
+
+  const { label, key } = canonicalizeIoName(name);
+  if (!label) return { graph, error: 'Name is required.' };
+
+  const duplicate = Object.values(graph.components).some(other =>
+    other.id !== componentId &&
+    isIoComponent(other) &&
+    canonicalizeIoName(other.label).key === key
+  );
+  if (duplicate) {
+    return { graph, error: `An input or output named "${label}" already exists.` };
+  }
+
+  if (component.label === label) return { graph, error: null };
+
+  return {
+    error: null,
+    graph: {
+      ...graph,
+      components: {
+        ...graph.components,
+        [componentId]: { ...component, label },
+      },
+    },
+  };
+}
+
+export function getIoNameIssues(graph: CircuitGraph): IoNameIssues {
+  const names = new Map<string, { name: string; count: number }>();
+  let missingCount = 0;
+
+  for (const component of Object.values(graph.components)) {
+    if (!isIoComponent(component)) continue;
+    const { label, key } = canonicalizeIoName(component.label);
+    if (!key) {
+      missingCount++;
+      continue;
+    }
+
+    const current = names.get(key);
+    names.set(key, {
+      name: current?.name ?? label,
+      count: (current?.count ?? 0) + 1,
+    });
+  }
+
+  return {
+    missingCount,
+    duplicateNames: Array.from(names.values())
+      .filter(({ count }) => count > 1)
+      .map(({ name }) => name),
   };
 }
 

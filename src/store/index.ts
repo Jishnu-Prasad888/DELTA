@@ -14,7 +14,7 @@ import {
 } from '../model/types';
 import {
   addComponent, removeComponent, connectPins,
-  addWireToNet, splitWire as splitWireOp,
+  addWireToNet, renameIoComponent as renameIoComponentOp, splitWire as splitWireOp,
 } from '../model/graph';
 import { preloadCompositeComponents } from '../model/library';
 import { genNetId, genComponentId, genPinId, genWireId } from '../model/ids';
@@ -78,6 +78,7 @@ interface CircuitStore {
   canRedo: boolean;
 
   addComponent:        (kind: GateKind, position: Vec2) => ComponentId;
+  renameIoComponent:   (id: ComponentId, name: string) => string | null;
   removeSelected:      () => void;
   connectPins:         (pinA: PinId, pinB: PinId) => void;
   startWireDraw:       (from: Vec2, pinId?: PinId) => void;
@@ -169,6 +170,19 @@ export const useStore = create<CircuitStore>()(
         const result = addComponent(prev, kind, position);
         set(s => { pushHistory(s, prev); s.graph = result.graph; });
         return result.componentId;
+      },
+
+      renameIoComponent: (id, name) => {
+        const prev = get().graph;
+        const result = renameIoComponentOp(prev, id, name);
+        if (result.error) return result.error;
+        if (result.graph === prev) return null;
+
+        set(s => {
+          pushHistory(s, prev);
+          s.graph = result.graph;
+        });
+        return null;
       },
 
       removeSelected: () => {
