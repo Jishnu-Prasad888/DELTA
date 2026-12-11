@@ -2,14 +2,16 @@
 
 DELTA is a modern, web-based digital logic circuit simulator and analyzer, originally inspired by Logisim. It provides a robust, interactive canvas to design, simulate, and analyze digital electronics directly in your browser.
 
+DELTA is for learning how circuits work by building them: wire up parts, flip switches, watch signals move, and ask a tutor about what you see. No courses, quizzes or grades.
+
 ## 🚀 Features
 
-- **Interactive Canvas**: Build digital circuits visually using an intuitive, high-performance web canvas powered by Pixi.js.
-- **Advanced Wire Routing**: Smart wire drawing interactions with segment anchoring and intuitive snapping to component pins.
-- **Customization**: Personalize your circuit designs with individual wire color customization.
-- **Robust Editing Tools**: Comprehensive selection, deletion, and undo/redo functionality for seamless schematic editing.
-- **State Persistence**: Your circuit designs are automatically saved locally and restored seamlessly across browser refreshes.
-- **Modern UI**: Built with a sleek, responsive interface using Tailwind CSS.
+- **Simulator**: a canvas with wire routing, undo/redo, click-to-flip input switches, clocked circuits and a timing diagram.
+- **AI tutor**: answers questions about the circuit on your canvas, using its wiring and live signal values. Chats are saved. It can propose circuits, which you choose whether to put on the canvas. It runs on an agent CLI you already have (Claude Code, Codex, Cursor, Antigravity or Kiro), so there are no API keys. See the [AI proxy setup guide](docs/ai-proxy-setup.md).
+- **Analysis**: truth table (click a row to set the switches), simplest Boolean expression, and Karnaugh map for combinational circuits.
+- **Projects**: named circuits with autosave, examples to start from, and import/export.
+- **Accounts (optional)**: sign in to keep circuits and chats on your own DELTA server. Without an account everything stays in the browser. See [accounts and hosting](docs/accounts-and-hosting.md).
+- **Code editor**: edit a circuit as a readable netlist.
 
 ## Component Library
 
@@ -34,7 +36,7 @@ Sequential components use their own `CLK` pins and are rising-edge triggered. Al
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) (v16 or higher recommended)
+- [Node.js](https://nodejs.org/) 22.13 or newer (the account server uses the built-in SQLite)
 - npm or yarn
 - [Rust](https://www.rust-lang.org/tools/install) with `wasm-pack` (`cargo install wasm-pack`)
 
@@ -51,12 +53,19 @@ Sequential components use their own `CLK` pins and are rising-edge triggered. Al
    npm install
    ```
 
-3. Start the development server:
+3. Start DELTA:
    ```bash
    npm run dev
    ```
+   This runs three things: the web app, the account server (port 8788) and the AI proxy (port 8787). Use `npm run dev:web` for the web app alone.
 
 4. Open your browser and navigate to `http://localhost:5173`.
+
+### The AI tutor
+
+The tutor needs at least one supported agent CLI installed and signed in. Check which ones were found with `npm run ai-proxy -- --list`. To use a specific one, run `npm run dev -- --provider claude`, or pick it under the tutor's message box. Everything else in DELTA works without it.
+
+👉 **[Full setup guide: docs/ai-proxy-setup.md](docs/ai-proxy-setup.md)**
 
 ### Building for Production
 
@@ -64,7 +73,7 @@ To create a production-ready build, run:
 ```bash
 npm run build
 ```
-This will compile the TypeScript code and generate a static bundle in the `dist` directory. You can preview the optimized build locally using `npm run preview`.
+This will compile the TypeScript code and generate a static bundle in the `dist` directory. Run `npm start` to serve the build and the account server together on `http://localhost:8788`.
 
 ### Rebuilding the WASM simulation engine
 

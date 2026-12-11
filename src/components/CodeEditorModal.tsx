@@ -681,13 +681,16 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  // The shortcut listener is registered once, so it reaches Save through a ref.
+  const saveRef = useRef<() => void>(() => {});
+
   // ── Ctrl+S / find shortcuts ──────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        handleSave();
+        saveRef.current();
       } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setFindBarOpen(true);
@@ -754,6 +757,7 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
       saveTimerRef.current = setTimeout(() => setSaveState("idle"), 3000);
     }
   }, [code, graph, loadGraph, pushError]);
+  saveRef.current = handleSave;
 
   const handleClose = () => {
     setUnsavedCode(code);

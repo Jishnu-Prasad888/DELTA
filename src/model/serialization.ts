@@ -1,15 +1,16 @@
 import { z } from 'zod';
-import type { CircuitGraph, SignalValue } from '../model/types';
+import type { CircuitGraph, SignalValue } from '../model/types.ts';
 import {
   mkComponentId, mkPinId, mkNetId, mkWireId, mkJunctionId, mkUnknown, mkBit,
-} from '../model/types';
+} from '../model/types.ts';
 
 // ─── Zod schemas ──────────────────────────────────────────────────────────────
 const Vec2Schema = z.object({ x: z.number(), y: z.number() });
 
 const ComponentSchema = z.object({
   id:       z.string(),
-  kind:     z.enum(['AND', 'OR', 'NOT', 'INPUT', 'OUTPUT', 'CLOCK']),
+  // Any registered kind: gates, library parts and user-defined components.
+  kind:     z.string(),
   position: Vec2Schema,
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   label:    z.string().optional(),

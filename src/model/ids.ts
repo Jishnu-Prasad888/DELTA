@@ -3,9 +3,11 @@ import {
   type ComponentId, type PinId, type NetId, type WireId, type JunctionId
 } from './types.ts';
 
-// Deterministic, monotonic ID counters (reset per session)
+// Monotonic counter plus a per-session tag, so IDs created now never collide
+// with IDs inside a circuit saved by an earlier session.
 let _seq = 0;
-const seq = () => (++_seq).toString(36).padStart(4, '0');
+const session = Math.random().toString(36).slice(2, 7);
+const seq = () => `${session}${(++_seq).toString(36).padStart(4, '0')}`;
 
 export const genComponentId = (): ComponentId => mkComponentId(`c_${seq()}`);
 export const genPinId       = (): PinId       => mkPinId(`p_${seq()}`);

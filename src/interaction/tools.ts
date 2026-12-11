@@ -4,6 +4,7 @@ import type { ComponentId, PinId, Vec2, WireId } from '../model/types';
 import { getComponentDef, wireEndpoints } from '../model/types';
 import { GRID } from '../renderer/Renderer';
 import { orthoWaypoints, pointToSegmentDist } from '../wire/routing';
+import { toggleInput } from '../store/inputs';
 
 type Store = ReturnType<typeof useStore.getState>;
 
@@ -101,6 +102,8 @@ export class SelectTool extends Tool {
   private boxSelecting = false;
   private boxStart: Vec2 | null = null;
   private dragMoved    = false;
+  /** Input switch under a plain click; toggled on release if it wasn't dragged. */
+  private clickedInput: ComponentId | null = null;
 
   onPointerDown(e: PointerEvent): void {
     if (e.button === 1) return;
@@ -111,6 +114,7 @@ export class SelectTool extends Tool {
     const compId = this.hitTestComponent(world.x, world.y);
     if (compId) {
       const additive = e.shiftKey;
+      this.clickedInput = !additive && store.graph.components[compId].kind === 'INPUT' ? compId : null;
       if (!store.selection.selectedComponentIds.has(compId)) {
         store.selectComponent(compId, additive);
       }
@@ -166,7 +170,11 @@ export class SelectTool extends Tool {
     const store = this.getStore();
     if (this.dragging) {
       if (this.dragMoved) store.commitDrag();
-      else store.endDrag();
+      else {
+        store.endDrag();
+        if (this.clickedInput) toggleInput(this.clickedInput);
+      }
+      this.clickedInput = null;
       this.dragging = false;
     }
     if (this.boxSelecting) {

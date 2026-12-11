@@ -438,7 +438,7 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
         {/* Drag handle for docking */}
         <div
           onMouseDown={onDockDragStart}
-          className="absolute -left-2 top-3 z-20 w-6 h-6 rounded-full bg-[var(--panel)] border border-[var(--border)] shadow-[var(--shadow)] flex items-center justify-center cursor-grab hover:scale-105 transition-transform"
+          className="self-center shrink-0 h-5 w-12 rounded-full bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center text-[11px] leading-none text-[var(--muted)] cursor-grab"
           title="Drag to dock left/right"
         >
           ::

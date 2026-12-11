@@ -1,9 +1,10 @@
-const STORAGE_KEY = 'delta-circuit-code';
+// Each saved circuit keeps its own copy of the code.
+const storageKey = () => `delta-circuit-code:${localStorage.getItem('delta:current-project') ?? ''}`;
 
 export async function saveCircuitCode(code: string): Promise<void> {
-  localStorage.setItem(STORAGE_KEY, code);
+  localStorage.setItem(storageKey(), code);
 }
 
 export async function loadCircuitCode(): Promise<string | null> {
-  return localStorage.getItem(STORAGE_KEY);
+  return localStorage.getItem(storageKey());
 }

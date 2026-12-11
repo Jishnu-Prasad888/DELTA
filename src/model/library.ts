@@ -5,7 +5,7 @@ import {
   type TruthTableRow,
   buildCustomComponentDef,
   registerCustomComponent,
-} from './types';
+} from './types.ts';
 
 type RowFn = (inputs: LogicBit[]) => LogicBitX[];
 
