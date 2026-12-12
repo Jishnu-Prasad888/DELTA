@@ -1,9 +1,10 @@
 import type { CircuitRenderer } from '../renderer/Renderer';
 import type { useStore } from '../store';
 import type { ComponentId, PinId, Vec2, WireId } from '../model/types';
-import { getComponentDef, wireEndpoints } from '../model/types';
+import { getComponentDef } from '../model/types';
 import { GRID } from '../renderer/Renderer';
-import { orthoWaypoints, pointToSegmentDist } from '../wire/routing';
+import { pointToSegmentDist } from '../wire/routing';
+import { layoutWires } from '../wire/layout';
 import { toggleInput } from '../store/inputs';
 
 type Store = ReturnType<typeof useStore.getState>;
@@ -48,17 +49,14 @@ export abstract class Tool {
   protected hitTestWire(worldX: number, worldY: number): WireId | null {
     const { graph, interaction } = this.getStore();
     const thresh = 8 / interaction.viewport.scale;
-    for (const wid in graph.wires) {
-      const wire = graph.wires[wid as WireId];
-      const { from, to } = wireEndpoints(graph, wire);
-      const pts = orthoWaypoints(from, to);
+    for (const [wid, pts] of layoutWires(graph)) {
       for (let i = 0; i + 1 < pts.length; i++) {
         const dist = pointToSegmentDist(
           worldX, worldY,
           pts[i].x * GRID, pts[i].y * GRID,
           pts[i + 1].x * GRID, pts[i + 1].y * GRID,
         );
-        if (dist < thresh) return wid as WireId;
+        if (dist < thresh) return wid;
       }
     }
     return null;

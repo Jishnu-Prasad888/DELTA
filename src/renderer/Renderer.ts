@@ -1,10 +1,11 @@
 import * as PIXI from 'pixi.js';
 import type {
   CircuitGraph, Component, Wire,
-  ComponentId, WireId, PinId, Vec2,
+  ComponentId, WireId, PinId, NetId, Vec2,
 } from '../model/types';
 import { getComponentDef, wireEndpoints } from '../model/types';
 import { orthoWaypoints } from '../wire/routing';
+import { branchPoints, netStrokes, HOP, type Stroke } from '../wire/layout';
 
 export const GRID = 24;
 
@@ -67,11 +68,11 @@ export class CircuitRenderer {
   private colors: CanvasTheme;
 
   private compGfx = new Map<ComponentId, PIXI.Container>();
-  private wireGfx = new Map<WireId, PIXI.Graphics>();
 
   private dirtyGrid       = true;
   private dirtyComponents = new Set<ComponentId>();
-  private dirtyWires      = new Set<WireId>();
+  /** Routes depend on each other, so wires are always redrawn together. */
+  private dirtyWires      = false;
   private dirtyOverlay    = true;
   private dirtyAll        = false;
 
@@ -145,14 +146,6 @@ export class CircuitRenderer {
       const cid = id as ComponentId;
       if (graph.components[cid] !== prev.components[cid]) {
         this.dirtyComponents.add(cid);
-        for (const wid in graph.wires) {
-          const w = graph.wires[wid as WireId];
-          const fp = w.fromPin ? graph.pins[w.fromPin] : null;
-          const tp = w.toPin   ? graph.pins[w.toPin]   : null;
-          if (fp?.componentId === cid || tp?.componentId === cid) {
-            this.dirtyWires.add(wid as WireId);
-          }
-        }
       }
     }
     for (const id in prev.components) {
@@ -160,30 +153,21 @@ export class CircuitRenderer {
       if (!graph.components[cid]) this.removeComponentGfx(cid);
     }
 
-    for (const id in graph.wires) {
-      const wid = id as WireId;
-      if (graph.wires[wid] !== prev.wires[wid]) this.dirtyWires.add(wid);
-    }
-    for (const id in prev.wires) {
-      const wid = id as WireId;
-      if (!graph.wires[wid]) this.removeWireGfx(wid);
-    }
+    if (graph !== prev) this.dirtyWires = true;
   }
 
   setSelection(componentIds: Set<ComponentId>, wireIds: Set<WireId>): void {
     for (const id of this.selectedComponentIds) this.dirtyComponents.add(id);
     for (const id of componentIds) this.dirtyComponents.add(id);
-    for (const id of this.selectedWireIds) this.dirtyWires.add(id);
-    for (const id of wireIds) this.dirtyWires.add(id);
+    this.dirtyWires = true;
     this.selectedComponentIds = componentIds;
     this.selectedWireIds = wireIds;
   }
 
   setHover(componentId: ComponentId | null, wireId: WireId | null): void {
     if (this.hoveredComponentId) this.dirtyComponents.add(this.hoveredComponentId);
-    if (this.hoveredWireId) this.dirtyWires.add(this.hoveredWireId);
+    if (this.hoveredWireId !== wireId) this.dirtyWires = true;
     if (componentId) this.dirtyComponents.add(componentId);
-    if (wireId) this.dirtyWires.add(wireId);
     this.hoveredComponentId = componentId;
     this.hoveredWireId = wireId;
   }
@@ -192,6 +176,7 @@ export class CircuitRenderer {
     if (this.hoveredPinId !== pinId) {
       this.hoveredPinId = pinId;
       this.dirtyOverlay = true;
+      this.dirtyWires = true;
     }
   }
 
@@ -218,7 +203,7 @@ export class CircuitRenderer {
   setWireColor(hex: string): void {
     this.wireColorNum   = hexToNum(hex);
     this.wireColorHover = lighten(this.wireColorNum);
-    for (const id in this.graph?.wires ?? {}) this.dirtyWires.add(id as WireId);
+    this.dirtyWires = true;
     // Also re-render selected components to reflect new color immediately
     for (const id of this.selectedComponentIds) this.dirtyComponents.add(id);
     this.dirtyOverlay = true;
@@ -271,15 +256,14 @@ export class CircuitRenderer {
       this.renderAllWires();
       this.renderOverlay();
       this.dirtyAll = false; this.dirtyGrid = false;
-      this.dirtyComponents.clear(); this.dirtyWires.clear(); this.dirtyOverlay = false;
+      this.dirtyComponents.clear(); this.dirtyWires = false; this.dirtyOverlay = false;
       return;
     }
 
     if (this.dirtyGrid) { this.renderGrid(); this.dirtyGrid = false; }
     for (const id of this.dirtyComponents) this.renderComponent(id);
     this.dirtyComponents.clear();
-    for (const id of this.dirtyWires) this.renderWire(id);
-    this.dirtyWires.clear();
+    if (this.dirtyWires) { this.renderAllWires(); this.dirtyWires = false; }
     if (this.dirtyOverlay) { this.renderOverlay(); this.dirtyOverlay = false; }
   }
 
@@ -488,55 +472,79 @@ export class CircuitRenderer {
   }
 
   // ─── Wires ─────────────────────────────────────────────────────────────────
-  private renderAllWires(): void {
-    this.layers.wires.removeChildren();
-    this.wireGfx.clear();
-    if (!this.graph) return;
-    for (const id in this.graph.wires) this.renderWire(id as WireId);
+  /** The connections being pointed at or selected; everything else fades. */
+  private activeNets(): Set<string> {
+    const nets = new Set<string>();
+    const wireIds = [...this.selectedWireIds, ...(this.hoveredWireId ? [this.hoveredWireId] : [])];
+    for (const id of wireIds) {
+      const wire = this.graph.wires[id];
+      if (wire) nets.add(wire.netId);
+    }
+    const pinNet = this.hoveredPinId ? this.graph.pins[this.hoveredPinId]?.netId : null;
+    if (pinNet) nets.add(pinNet);
+    return nets;
   }
 
-  private renderWire(id: WireId): void {
+  private renderAllWires(): void {
+    for (const child of this.layers.wires.removeChildren()) child.destroy();
     if (!this.graph) return;
-    const old = this.wireGfx.get(id);
-    if (old) { this.layers.wires.removeChild(old); old.destroy(); }
 
-    const wire = this.graph.wires[id];
-    if (!wire) return;
+    const strokes = netStrokes(this.graph);
+    const selected = netStrokes(this.graph, this.selectedWireIds);
+    const branches = branchPoints(this.graph);
+    const active = this.activeNets();
 
-    const { from, to } = wireEndpoints(this.graph, wire);
+    // Active connections are drawn last, on top.
+    const order = [...strokes.keys()].sort((a, b) => Number(active.has(a)) - Number(active.has(b)));
 
-    const isSelected = this.selectedWireIds.has(id);
-    const isHovered  = this.hoveredWireId === id;
+    for (const net of order) {
+      const lit = active.has(net);
+      const line = new PIXI.Graphics();
+      line.alpha = active.size > 0 && !lit ? 0.2 : 1;
 
-    const wireBaseColor  = wire.color ? hexToNum(wire.color) : this.colors.wire;
-    const wireHoverColor = wire.color ? lighten(wireBaseColor) : this.colors.wireHover;
-    const color = isSelected ? this.colors.wireSelected : isHovered ? wireHoverColor : wireBaseColor;
-    const lw    = isSelected || isHovered ? 3 : 2;
+      const hex = this.graph.nets[net as NetId]?.wireIds.map((id) => this.graph.wires[id]?.color).find(Boolean);
+      const base = hex ? hexToNum(hex) : this.colors.wire;
+      const netColor: number = lit ? (hex ? lighten(base) : this.colors.wireHover) : base;
+      const width = lit ? 3.5 : 2;
 
-    const g = new PIXI.Graphics();
-    g.lineStyle(lw, color, 1);
-
-    const pts = orthoWaypoints(from, to);
-    g.moveTo(pts[0].x * GRID, pts[0].y * GRID);
-    for (let i = 1; i < pts.length; i++) {
-      g.lineTo(pts[i].x * GRID, pts[i].y * GRID);
-    }
-
-    this.layers.wires.addChild(g);
-    this.wireGfx.set(id, g);
-
-    // Junction dots
-    const net = this.graph.nets[wire.netId];
-    if (net) {
-      for (const jid of net.junctionIds) {
-        const junc = this.graph.junctions[jid];
-        if (!junc) continue;
-        const jg = new PIXI.Graphics();
-        jg.beginFill(this.colors.junction, 1);
-        jg.drawCircle(junc.position.x * GRID, junc.position.y * GRID, 4.5);
-        jg.endFill();
-        this.layers.wires.addChild(jg);
+      line.lineStyle({ width, color: netColor, cap: PIXI.LINE_CAP.ROUND });
+      this.traceStroke(line, strokes.get(net)!);
+      const chosen = selected.get(net);
+      if (chosen) {
+        line.lineStyle({ width, color: this.colors.wireSelected, cap: PIXI.LINE_CAP.ROUND });
+        this.traceStroke(line, chosen);
       }
+
+      line.lineStyle(0);
+      line.beginFill(netColor, 1);
+      for (const branch of branches) {
+        if (branch.net === net) line.drawCircle(branch.point.x * GRID, branch.point.y * GRID, lit ? 5 : 4);
+      }
+      line.endFill();
+
+      // Ring every pin on the highlighted connection.
+      if (lit) {
+        line.lineStyle(2, this.colors.pinSnap, 1);
+        for (const pin of Object.values(this.graph.pins)) {
+          const comp = pin.netId === net ? this.graph.components[pin.componentId] : undefined;
+          if (comp) line.drawCircle((comp.position.x + pin.localOffset.x) * GRID, (comp.position.y + pin.localOffset.y) * GRID, 7);
+        }
+      }
+      this.layers.wires.addChild(line);
+    }
+  }
+
+  /** Draws a connection, arching over each unrelated wire it crosses. */
+  private traceStroke(g: PIXI.Graphics, stroke: Stroke): void {
+    for (const { from, to } of stroke.lines) {
+      g.moveTo(from.x * GRID, from.y * GRID);
+      g.lineTo(to.x * GRID, to.y * GRID);
+    }
+    for (const { from, to } of stroke.hops) {
+      const y = from.y * GRID;
+      const lift = HOP * GRID * 1.35;
+      g.moveTo(from.x * GRID, y);
+      g.bezierCurveTo(from.x * GRID, y - lift, to.x * GRID, y - lift, to.x * GRID, y);
     }
   }
 
@@ -634,12 +642,6 @@ export class CircuitRenderer {
     const old = this.compGfx.get(id);
     if (old) { this.layers.components.removeChild(old); old.destroy({ children: true }); }
     this.compGfx.delete(id);
-  }
-
-  private removeWireGfx(id: WireId): void {
-    const old = this.wireGfx.get(id);
-    if (old) { this.layers.wires.removeChild(old); old.destroy(); }
-    this.wireGfx.delete(id);
   }
 
   markAllDirty(): void { this.dirtyAll = true; }
