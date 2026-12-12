@@ -5,6 +5,7 @@ import { getCustomComponentDefs, unregisterCustomComponent, registerCustomCompon
 import { useStore } from '../store';
 import { GRID } from '../renderer/Renderer';
 import { AddComponentModal } from './AddComponentModal';
+import { freeSpot } from '../interaction/placement';
 
 interface PaletteItem {
   kind: GateKind;
@@ -97,10 +98,10 @@ export function Sidebar({ onPlaced, side }: SidebarProps) {
     const canvas = document.querySelector('canvas');
     if (!canvas) return;
     const { x, y, scale } = useStore.getState().interaction.viewport;
-    addComponent(kind, {
+    addComponent(kind, freeSpot(useStore.getState().graph, kind, {
       x: Math.round((canvas.clientWidth / 2 - x) / scale / GRID),
       y: Math.round((canvas.clientHeight / 2 - y) / scale / GRID),
-    });
+    }));
     onPlaced?.();
   };
 
