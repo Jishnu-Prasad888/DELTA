@@ -643,6 +643,9 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
   if (mode === "modal") {
     return (
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Signals"
         className="
           fixed inset-0 z-40
           flex items-end justify-center

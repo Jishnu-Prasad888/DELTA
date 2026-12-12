@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { CircuitRenderer } from '../renderer/Renderer';
 import { ToolManager } from '../interaction/tools';
 import { wheelView } from '../interaction/wheel';
+import { installCanvasKeyboard } from '../interaction/keyboard';
 import { useStore } from '../store';
 import { frameViewport, isFramed } from '../interaction/viewport';
 // ↓ Only change: point at the WASM-backed store.
@@ -121,10 +122,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       const { interaction, setViewport } = useStore.getState();
       setViewport(wheelView(interaction.viewport, e));
     };
-    const onKey         = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return; // e.g. Backspace in the tutor box must not delete parts
-      handleGlobalKeys(e);
-    };
+    const removeKeyboard = installCanvasKeyboard(toolMgr, canvas);
     const onAuxClick    = (e: MouseEvent)    => { if (e.button === 1) e.preventDefault(); };
     const onContextMenu = (e: MouseEvent)    => e.preventDefault();
 
@@ -137,7 +135,6 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     canvas.addEventListener('pointerleave',  onLeave);
     canvas.addEventListener('pointercancel', onCancel);
     canvas.addEventListener('lostpointercapture', onCancel);
-    window.addEventListener('keydown',       onKey);
     window.addEventListener('blur',          onCancel);
 
     const queueResize = () => {
@@ -183,7 +180,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       canvas.removeEventListener('pointerleave',  onLeave);
       canvas.removeEventListener('pointercancel', onCancel);
       canvas.removeEventListener('lostpointercapture', onCancel);
-      window.removeEventListener('keydown',       onKey);
+      removeKeyboard();
       window.removeEventListener('blur',          onCancel);
       ro.disconnect();
       if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
@@ -193,44 +190,4 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
   }, []);
 
   return { rendererRef, toolMgrRef };
-}
-
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return (
-    el instanceof HTMLInputElement ||
-    el instanceof HTMLTextAreaElement ||
-    el instanceof HTMLSelectElement ||
-    !!el?.isContentEditable ||
-    !!el?.closest?.('.monaco-editor')
-  );
-}
-
-function handleGlobalKeys(e: KeyboardEvent): void {
-  const store = useStore.getState();
-
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
-    e.preventDefault(); store.undo(); return;
-  }
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) {
-    e.preventDefault(); store.redo(); return;
-  }
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'd' || e.key === 'D')) {
-    e.preventDefault(); store.duplicateSelected(); return;
-  }
-
-  switch (e.key) {
-    case 'v': case 'V': store.setTool('select'); break;
-    case 'w': case 'W': store.setTool('wire');   break;
-    case 'h': case 'H': store.setTool('pan');    break;
-    case 'Delete': case 'Backspace':
-      // While a wire is being drawn, Backspace steps it back.
-      if (store.interaction.wireDraw.active) store.removeLastWireAnchor();
-      else store.removeSelected();
-      break;
-    case 'Escape':
-      store.cancelWire();
-      store.clearSelection();
-      break;
-  }
 }

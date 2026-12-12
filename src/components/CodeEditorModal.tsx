@@ -690,6 +690,8 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
+      // Hidden behind another tab or a closed panel: not this editor's keys.
+      if (!headerRef.current?.offsetParent) return;
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         saveRef.current();

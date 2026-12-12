@@ -114,6 +114,9 @@ interface CircuitStore {
   undo:                () => void;
   redo:                () => void;
   duplicateSelected:   () => void;
+  selectAll:           () => void;
+  /** Moves the selected parts by grid cells; `record` adds an undo step. */
+  nudgeSelected:       (dx: number, dy: number, record: boolean) => void;
   setWireColor:        (color: string) => void;
   theme:               'dark' | 'light';
   setTheme:            (theme: 'dark' | 'light') => void;
@@ -592,6 +595,30 @@ export const useStore = create<CircuitStore>()(
           s.interaction.dragStartPos = null;
           s.interaction.dragSelection = [];
           s.interaction.dragStartPositions = {};
+        });
+      },
+
+      selectAll: () => {
+        set(s => {
+          s.selection.selectedComponentIds = new Set(Object.keys(s.graph.components) as ComponentId[]);
+          s.selection.selectedWireIds = new Set(Object.keys(s.graph.wires) as WireId[]);
+        });
+      },
+
+      nudgeSelected: (dx, dy, record) => {
+        const prev = get().graph;
+        const ids = get().selection.selectedComponentIds;
+        if (ids.size === 0) return;
+        const components: Record<ComponentId, Component> = {
+          ...(prev.components as Record<ComponentId, Component>),
+        };
+        ids.forEach(id => {
+          const comp = components[id];
+          if (comp) components[id] = { ...comp, position: { x: comp.position.x + dx, y: comp.position.y + dy } } as Component;
+        });
+        set(s => {
+          if (record) pushHistory(s, prev);
+          s.graph = { ...prev, components };
         });
       },
 
