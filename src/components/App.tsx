@@ -34,7 +34,6 @@ export function App() {
 
   const [panelMode, setPanelMode]   = useState<PanelMode>('collapsed');
   const [panelH,    setPanelH]      = useState(DEFAULT_PANEL_H);
-  const [dockPreview, setDockPreview] = useState<'left' | 'right' | null>(null);
   const [panelTab, setPanelTab] = useState<PanelTab>('timing');
   const draggingRef = useRef(false);
   const startYRef   = useRef(0);
@@ -101,23 +100,11 @@ export function App() {
   const narrow = useNarrowScreen();
   const { libraryOpen, librarySide } = useUiStore();
   const closeLibraryIfNarrow = () => { if (narrow) useUiStore.getState().set({ libraryOpen: false }); };
-  const library = (
-    <Sidebar
-      onClose={closeLibraryIfNarrow}
-      onRequestDock={(side) => useUiStore.getState().set({ librarySide: side })}
-      onDockHover={setDockPreview}
-    />
-  );
+  const library = <Sidebar side={librarySide} onPlaced={closeLibraryIfNarrow} />;
 
   return (
     <div className={`flex flex-col h-screen w-screen overflow-hidden text-[var(--text)] font-ui theme-${theme}`}>
 
-      {/* Dock preview overlay */}
-      {dockPreview && (
-        <div
-          className={`pointer-events-none fixed inset-y-0 ${dockPreview === 'left' ? 'left-0 w-24' : 'right-0 w-24'} bg-black/25 z-[2000] transition-all`}
-        />
-      )}
       <TopBar panelMode={panelMode} setPanelMode={setPanelMode} panelTab={panelTab} setPanelTab={setPanelTab} />
 
       <ImportBanner />

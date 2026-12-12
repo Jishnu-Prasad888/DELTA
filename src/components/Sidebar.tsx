@@ -1,7 +1,10 @@
 import React, { useState, useCallback } from 'react';
+import { ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
 import type { GateKind } from '../model/types';
-import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent, registerCustomComponent, onCustomComponentsChanged } from '../model/types';
+import { getCustomComponentDefs, unregisterCustomComponent, registerCustomComponent, onCustomComponentsChanged } from '../model/types';
 import { useStore } from '../store';
+import { GRID } from '../renderer/Renderer';
+import { AddComponentModal } from './AddComponentModal';
 
 interface PaletteItem {
   kind: GateKind;
@@ -13,129 +16,54 @@ interface PaletteItem {
 }
 
 const GROUP_ORDER = [
-  'Gates', 'Mux/Demux', 'Decoders', 'Arithmetic', 'Comparators',
-  'Parity', 'Sequential', 'I/O', 'Clock',
+  'I/O', 'Gates', 'Mux/Demux', 'Decoders', 'Arithmetic',
+  'Comparators', 'Parity', 'Sequential',
 ];
-
-type SidebarSectionId = 'search' | 'components';
-
-const DEFAULT_SECTION_ORDER: SidebarSectionId[] = ['search', 'components'];
-
-function normalizeOrder(order: SidebarSectionId[]): SidebarSectionId[] {
-  const seen = new Set<SidebarSectionId>();
-  const next: SidebarSectionId[] = [];
-  for (const id of order) {
-    if (DEFAULT_SECTION_ORDER.includes(id) && !seen.has(id)) {
-      seen.add(id);
-      next.push(id);
-    }
-  }
-  for (const id of DEFAULT_SECTION_ORDER) {
-    if (!seen.has(id)) next.push(id);
-  }
-  return next;
-}
-
-function readStoredSectionOrder(): SidebarSectionId[] {
-  if (typeof window === 'undefined') return DEFAULT_SECTION_ORDER;
-  try {
-    const raw = localStorage.getItem('delta-sidebar-sections');
-    if (!raw) return DEFAULT_SECTION_ORDER;
-    const parsed = JSON.parse(raw) as SidebarSectionId[];
-    return normalizeOrder(parsed);
-  } catch {
-    return DEFAULT_SECTION_ORDER;
-  }
-}
+/** The groups a first circuit is built from start open. */
+const OPEN_AT_FIRST = ['I/O', 'Gates'];
 
 const BUILTIN_PALETTE: PaletteItem[] = [
   { kind: 'INPUT',  label: 'Input',  icon: <InputIcon />, group: 'I/O' },
   { kind: 'OUTPUT', label: 'Output', icon: <OutputIcon />, group: 'I/O' },
-  { kind: 'CLOCK',  label: 'Clock',  icon: <ClockIcon />, group: 'Clock' },
+  { kind: 'CLOCK',  label: 'Clock',  icon: <ClockIcon />, group: 'I/O' },
   { kind: 'AND',    label: 'AND',    icon: <AndIcon />, group: 'Gates' },
   { kind: 'OR',     label: 'OR',     icon: <OrIcon />, group: 'Gates' },
   { kind: 'NOT',    label: 'NOT',    icon: <NotIcon />, group: 'Gates' },
 ];
 
 interface SidebarProps {
-  onClose?: () => void;
-  onRequestDock?: (side: 'left' | 'right') => void;
-  onDockHover?: (side: 'left' | 'right' | null) => void;
+  /** Called after a part is placed, so a drawer can get out of the way. */
+  onPlaced?: () => void;
+  side: 'left' | 'right';
 }
 
-export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
-  const interaction = useStore(s => s.interaction);
+export function Sidebar({ onPlaced, side }: SidebarProps) {
   const addComponent = useStore(s => s.addComponent);
-
-  const [customItems, setCustomItems]     = useState<PaletteItem[]>([]);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const [searchQuery, setSearchQuery]       = useState('');
-
-  const [sectionOrder, setSectionOrder] = useState<SidebarSectionId[]>(() => readStoredSectionOrder());
-  const [draggingSection, setDraggingSection] = useState<SidebarSectionId | null>(null);
-  const [dropTarget, setDropTarget] = useState<SidebarSectionId | 'end' | null>(null);
-  const scrollRef = React.useRef<HTMLDivElement>(null);
-
-  const [sidebarWidth, setSidebarWidth] = useState(208);
-  const draggingRef = React.useRef(false);
-  const startXRef   = React.useRef(0);
-  const startWRef   = React.useRef(208);
-
-  const dockDraggingRef = React.useRef(false);
-  const dockLastXRef    = React.useRef(0);
-
-  const onDragStart = useCallback((e: React.MouseEvent) => {
-    draggingRef.current = true;
-    startXRef.current   = e.clientX;
-    startWRef.current   = sidebarWidth;
-    e.preventDefault();
-  }, [sidebarWidth]);
-
-  const onDockDragStart = useCallback((e: React.MouseEvent) => {
-    dockDraggingRef.current = true;
-    dockLastXRef.current    = e.clientX;
-    onDockHover?.(e.clientX < window.innerWidth / 2 ? 'left' : 'right');
-    e.preventDefault();
-  }, [onDockHover]);
+  const [customItems, setCustomItems] = useState<PaletteItem[]>([]);
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [width, setWidth] = useState(220);
+  const drag = React.useRef<{ x: number; width: number } | null>(null);
 
   React.useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      if (draggingRef.current) {
-        const delta = e.clientX - startXRef.current;
-        setSidebarWidth(Math.max(140, Math.min(400, startWRef.current + delta)));
-      }
-      if (dockDraggingRef.current) {
-        dockLastXRef.current = e.clientX;
-        onDockHover?.(e.clientX < window.innerWidth / 2 ? 'left' : 'right');
-      }
+    const onMove = (e: PointerEvent) => {
+      if (!drag.current) return;
+      const delta = (e.clientX - drag.current.x) * (side === 'left' ? 1 : -1);
+      setWidth(Math.max(180, Math.min(360, drag.current.width + delta)));
     };
-    const onUp = () => {
-      if (dockDraggingRef.current && onRequestDock) {
-        const side = dockLastXRef.current < window.innerWidth / 2 ? 'left' : 'right';
-        onRequestDock(side);
-      }
-      onDockHover?.(null);
-      draggingRef.current = false;
-      dockDraggingRef.current = false;
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup',   onUp);
+    const onUp = () => { drag.current = null; };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup',   onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
     };
-  }, [onRequestDock]);
-
-  const handleDragStart = useCallback((e: React.DragEvent, kind: GateKind) => {
-    e.dataTransfer.setData('application/x-logisim-component', kind);
-    e.dataTransfer.setData('text/plain', kind);
-    e.dataTransfer.effectAllowed = 'copy';
-  }, []);
+  }, [side]);
 
   const refreshCustomItems = useCallback(() => {
-    const defs = getCustomComponentDefs();
     setCustomItems(
-      Object.values(defs).map(def => ({
+      Object.values(getCustomComponentDefs()).map(def => ({
         kind: def.kind,
         label: def.kind,
         icon: <CustomIcon label={def.kind} inputs={def.inputs.length} outputs={def.outputs.length} />,
@@ -151,340 +79,116 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
     return onCustomComponentsChanged(refreshCustomItems);
   }, [refreshCustomItems]);
 
-  const handleDeleteComponent = useCallback((kind: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (confirm(`Delete component "${kind}"? This cannot be undone.`)) {
-      unregisterCustomComponent(kind);
-      refreshCustomItems();
+  const groups = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const byName = new Map<string, PaletteItem[]>();
+    for (const item of [...BUILTIN_PALETTE, ...customItems]) {
+      if (q && !item.label.toLowerCase().includes(q) && !item.kind.toLowerCase().includes(q)) continue;
+      const name = item.group || 'Misc';
+      byName.set(name, [...(byName.get(name) ?? []), item]);
     }
-  }, [refreshCustomItems]);
+    const rank = (name: string) => { const i = GROUP_ORDER.indexOf(name); return i === -1 ? GROUP_ORDER.length : i; };
+    return [...byName].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+  }, [customItems, query]);
 
-  const handleDeleteGroup = useCallback((groupName: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (confirm(`Delete group "${groupName}"? Components will be moved to "Ungrouped".`)) {
-      const defs = getCustomComponentDefs();
-      Object.values(defs).forEach(def => {
-        if ((def.group || 'Custom') === groupName) {
-          registerCustomComponent({ ...def, group: 'Ungrouped' });
-        }
-      });
-      refreshCustomItems();
-    }
-  }, [refreshCustomItems]);
+  const isOpen = (name: string) => query !== '' || (opened[name] ?? OPEN_AT_FIRST.includes(name));
 
-  const allItems = React.useMemo(() => [...BUILTIN_PALETTE, ...customItems], [customItems]);
-
-  const filteredItems = React.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return allItems;
-    return allItems.filter(i => i.label.toLowerCase().includes(q) || i.kind.toLowerCase().includes(q));
-  }, [allItems, searchQuery]);
-
-  const groupedItems = React.useMemo(() => {
-    const groups: Record<string, PaletteItem[]> = {};
-    filteredItems.forEach(item => {
-      const g = item.group || 'Misc';
-      if (!groups[g]) groups[g] = [];
-      groups[g].push(item);
+  const place = (kind: GateKind) => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return;
+    const { x, y, scale } = useStore.getState().interaction.viewport;
+    addComponent(kind, {
+      x: Math.round((canvas.clientWidth / 2 - x) / scale / GRID),
+      y: Math.round((canvas.clientHeight / 2 - y) / scale / GRID),
     });
-    return groups;
-  }, [filteredItems]);
-
-  // Collapse all groups by default on first load
-  React.useEffect(() => {
-    if (Object.keys(expandedGroups).length === 0) {
-      const all: Record<string, boolean> = {};
-      Object.keys(groupedItems).forEach(g => { all[g] = false; });
-      if (Object.keys(all).length > 0) setExpandedGroups(all);
-    }
-  }, [groupedItems, expandedGroups]);
-
-  const sortedGroupNames = React.useMemo(() => {
-    return Object.keys(groupedItems).sort((a, b) => {
-      const ia = GROUP_ORDER.indexOf(a);
-      const ib = GROUP_ORDER.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-  }, [groupedItems]);
-
-  const toggleGroup = useCallback((g: string) => {
-    setExpandedGroups(prev => ({ ...prev, [g]: prev[g] === false ? true : false }));
-  }, []);
-
-  const sections: Record<SidebarSectionId, { content: React.ReactNode; grow?: boolean }> = {
-    search: {
-      content: (
-        <div className="clay-panel p-3">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search components..."
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full bg-[var(--panel-soft)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg pl-3 pr-9 py-2 text-[12px] font-mono text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)] shadow-inner"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear component search"
-                title="Clear search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel)] transition-colors"
-              >
-                ×
-              </button>
-            )}
-          </div>
-        </div>
-      ),
-    },
-    components: {
-      content: (
-        <div className="flex flex-col gap-2">
-          {sortedGroupNames.map(g => {
-            const isExpanded = expandedGroups[g] !== false;
-            const items = groupedItems[g];
-            const hasCustom = items.some(i => i.custom);
-            const isBuiltinGroup = GROUP_ORDER.includes(g);
-
-            return (
-              <div key={g} className="clay-panel p-3">
-                <div className="flex items-center justify-between mb-2">
-                  <button
-                    onClick={() => toggleGroup(g)}
-                    className="flex flex-1 items-center justify-between text-[10px] font-mono text-[var(--muted)] hover:text-[var(--text)] uppercase tracking-widest transition-colors"
-                  >
-                    <span>{g} ({items.length})</span>
-                    <span>{isExpanded ? '▾' : '▸'}</span>
-                  </button>
-                  {hasCustom && !isBuiltinGroup && (
-                    <button
-                      onClick={e => handleDeleteGroup(g, e)}
-                      title="Delete this entire group"
-                      className="ml-2 text-[var(--muted)] hover:text-[var(--danger)] font-mono text-[10px]"
-                    >
-                      DEL
-                    </button>
-                  )}
-                </div>
-
-                {isExpanded && (
-                   <div className="grid grid-cols-2 gap-2">
-                    {items.map(item => (
-                      <PaletteCard
-                        key={item.kind}
-                        item={item}
-                        onDragStart={handleDragStart}
-                        onClick={() => {
-                          const GRID = 24;
-                          const center = getCanvasCenterWorld();
-                          const fallbackX = (window.innerWidth - sidebarWidth) / 2;
-                          const fallbackY = window.innerHeight / 2;
-                          const worldX = center ? center.worldX : (fallbackX - interaction.viewport.x) / interaction.viewport.scale;
-                          const worldY = center ? center.worldY : (fallbackY - interaction.viewport.y) / interaction.viewport.scale;
-                          addComponent(item.kind, {
-                            x: Math.round(worldX / GRID),
-                            y: Math.round(worldY / GRID),
-                          });
-                          onClose?.();
-                        }}
-                        onDelete={item.custom ? e => handleDeleteComponent(item.kind, e) : undefined}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ),
-    },
+    onPlaced?.();
   };
 
-  const handleSectionDragStart = useCallback((id: SidebarSectionId) => (e: React.DragEvent) => {
-    setDraggingSection(id);
-    setDropTarget(null);
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', id);
-  }, []);
+  const deleteComponent = (kind: string) => {
+    if (confirm(`Delete component "${kind}"? This cannot be undone.`)) unregisterCustomComponent(kind);
+  };
 
-  const handleSectionDragOver = useCallback((targetId: SidebarSectionId | 'end') => (e: React.DragEvent) => {
-    if (!draggingSection) return;
-    e.preventDefault();
-    setDropTarget(targetId);
-
-    // Auto-scroll when near edges during drag
-    const scrollEl = scrollRef.current;
-    if (scrollEl) {
-      const rect = scrollEl.getBoundingClientRect();
-      const edge = 48;
-      const speed = 24;
-      if (e.clientY - rect.top < edge) {
-        scrollEl.scrollTop -= speed;
-      } else if (rect.bottom - e.clientY < edge) {
-        scrollEl.scrollTop += speed;
-      }
+  const deleteGroup = (group: string) => {
+    if (!confirm(`Delete group "${group}"? Components will be moved to "Ungrouped".`)) return;
+    for (const def of Object.values(getCustomComponentDefs())) {
+      if ((def.group || 'Custom') === group) registerCustomComponent({ ...def, group: 'Ungrouped' });
     }
-  }, [draggingSection]);
-
-  const handleSectionDrop = useCallback((targetId: SidebarSectionId | 'end') => (e: React.DragEvent) => {
-    e.preventDefault();
-    if (!draggingSection) return;
-    setSectionOrder(prev => {
-      const next = prev.filter(id => id !== draggingSection);
-      if (targetId === 'end') {
-        next.push(draggingSection);
-      } else {
-        const idx = next.indexOf(targetId);
-        if (idx === -1) next.push(draggingSection);
-        else next.splice(idx, 0, draggingSection);
-      }
-      const normalized = normalizeOrder(next);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('delta-sidebar-sections', JSON.stringify(normalized));
-      }
-      return normalized;
-    });
-    setDraggingSection(null);
-    setDropTarget(null);
-  }, [draggingSection]);
-
-  const handleSectionDragEnd = useCallback(() => {
-    setDraggingSection(null);
-    setDropTarget(null);
-  }, []);
-
-  React.useEffect(() => {
-    const reset = () => { setDraggingSection(null); setDropTarget(null); };
-    window.addEventListener('dragend', reset);
-    window.addEventListener('drop', reset);
-    return () => {
-      window.removeEventListener('dragend', reset);
-      window.removeEventListener('drop', reset);
-    };
-  }, []);
-
-  const getCanvasCenterWorld = useCallback(() => {
-    const canvas = document.querySelector('canvas');
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const offsetX = rect.width > 0 ? rect.left + rect.width / 2 - rect.left : 0;
-    const offsetY = rect.height > 0 ? rect.top + rect.height / 2 - rect.top : 0;
-    const vp = interaction.viewport;
-    const worldX = (offsetX - vp.x) / vp.scale;
-    const worldY = (offsetY - vp.y) / vp.scale;
-    return { worldX, worldY };
-  }, [interaction.viewport]);
+  };
 
   return (
-    <>
-        <aside
-          ref={scrollRef}
-          style={{ width: sidebarWidth }}
-          className="flex flex-col h-full min-h-0 bg-transparent flex-shrink-0 select-none overflow-y-auto overflow-x-hidden relative p-2 md:p-3 gap-2"
-        >
-        {/* Drag handle for docking */}
-        <div
-          onMouseDown={onDockDragStart}
-          className="self-center shrink-0 h-5 w-12 rounded-full bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center text-[11px] leading-none text-[var(--muted)] cursor-grab"
-          title="Drag to dock left/right"
-        >
-          ::
-        </div>
-        <div
-          onMouseDown={onDragStart}
-          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#cfc2ff] z-10 transition-colors hidden md:block"
-        />
-
-        {/* ── Mobile close button ───────────────────────────────────────────── */}
-        <div className="md:hidden flex items-center justify-between px-3 py-2 clay-panel">
-          <span className="text-[10px] font-mono text-[var(--muted)] uppercase tracking-widest">Panel</span>
-          <button
-            onClick={onClose}
-            className="w-7 h-7 flex items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--panel-soft)] transition-colors"
-          >
-            ×
-          </button>
+    <aside aria-label="Parts library" style={{ width }} className={`relative flex h-full min-h-0 shrink-0 select-none pb-3 ${side === 'left' ? 'pl-3' : 'pr-3'}`}>
+      <div className="clay-panel flex flex-col flex-1 min-w-0 overflow-hidden">
+        <div className="relative p-2 border-b border-[var(--border)]">
+          <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none" />
+          <input className="field !pl-8 !pr-8 text-[12px]" aria-label="Search parts" placeholder="Search parts" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Escape' && setQuery('')} />
+          {query && (
+            <button className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)]" title="Clear search" aria-label="Clear search" onClick={() => setQuery('')}>
+              <X size={14} />
+            </button>
+          )}
         </div>
 
-      {sectionOrder.map(id => {
-        const section = sections[id];
-        if (!section) return null;
-        return (
-          <div
-            key={id}
-            onDragOver={handleSectionDragOver(id)}
-            onDrop={handleSectionDrop(id)}
-              className="group/section relative flex-none"
-            style={{
-              opacity: draggingSection === id ? 0.85 : 1,
-              outline: dropTarget === id ? '1px dashed var(--border-strong)' : 'none',
-              outlineOffset: dropTarget === id ? 4 : 0,
-            }}
-            >
-              <button
-                draggable
-                onDragStart={handleSectionDragStart(id)}
-                onDragEnd={handleSectionDragEnd}
-                className="absolute -left-2 top-2 text-[var(--muted)] hover:text-[var(--text)] cursor-grab px-1 py-0.5 rounded transition-opacity opacity-0 group-hover/section:opacity-100"
-                title="Drag to reorder section"
-                aria-label="Drag to reorder section"
-              >
-                ⋮⋮
-              </button>
-              {section.content}
-            </div>
-          );
-        })}
+        <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1">
+          {groups.length === 0 && <p className="p-2 text-[12px] text-[var(--muted)]">No part matches “{query}”.</p>}
+          {groups.map(([name, items]) => (
+            <section key={name}>
+              <div className="flex items-center gap-1">
+                <button className="flex flex-1 items-center gap-1 py-2 text-[12px] font-bold text-[var(--text)]" aria-expanded={isOpen(name)} onClick={() => setOpened(o => ({ ...o, [name]: !isOpen(name) }))}>
+                  <ChevronRight size={13} className={`text-[var(--muted)] transition-transform ${isOpen(name) ? 'rotate-90' : ''}`} />
+                  {name}
+                  <span className="ml-auto text-[10px] font-mono font-normal text-[var(--muted)]">{items.length}</span>
+                </button>
+                {items.some(i => i.custom) && !GROUP_ORDER.includes(name) && (
+                  <button className="p-1 text-[var(--muted)] hover:text-[var(--danger)]" title={`Delete group ${name}`} aria-label={`Delete group ${name}`} onClick={() => deleteGroup(name)}>
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </div>
+              {isOpen(name) && (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-1 pb-2">
+                  {items.map(item => (
+                    <PaletteTile key={item.kind} item={item} onClick={() => place(item.kind)} onDelete={item.custom ? () => deleteComponent(item.kind) : undefined} />
+                  ))}
+                </div>
+              )}
+            </section>
+          ))}
+        </div>
 
-        {/* Drop zone at end */}
-        <div
-          onDragOver={handleSectionDragOver('end')}
-          onDrop={handleSectionDrop('end')}
-          className="h-4 flex-none"
-          style={{ outline: dropTarget === 'end' ? '1px dashed var(--border-strong)' : 'none', outlineOffset: dropTarget === 'end' ? 4 : 0 }}
-        />
-      </aside>
-
-    </>
+        <button className="btn m-2 !border-[var(--border)]" onClick={() => setCreating(true)}><Plus size={14} /> New component</button>
+      </div>
+      <div
+        onPointerDown={e => { drag.current = { x: e.clientX, width }; e.preventDefault(); }}
+        className={`absolute top-0 bottom-3 w-2 cursor-col-resize ${side === 'left' ? '-right-1' : '-left-1'}`}
+        title="Drag to resize"
+      />
+      {creating && <AddComponentModal onClose={() => setCreating(false)} />}
+    </aside>
   );
 }
 
-// ─── Palette card ─────────────────────────────────────────────────────────────
-interface PaletteCardProps {
-  item: PaletteItem;
-  onDragStart: (e: React.DragEvent, kind: GateKind) => void;
-  onClick: () => void;
-  onDelete?: (e: React.MouseEvent) => void;
-}
-
-function PaletteCard({ item, onDragStart, onClick, onDelete }: PaletteCardProps) {
+// ─── Palette tile ────────────────────────────────────────────────────────────
+function PaletteTile({ item, onClick, onDelete }: { item: PaletteItem; onClick: () => void; onDelete?: () => void }) {
+  const onDragStart = (e: React.DragEvent) => {
+    e.dataTransfer.setData('application/x-logisim-component', item.kind);
+    e.dataTransfer.setData('text/plain', item.kind);
+    e.dataTransfer.effectAllowed = 'copy';
+  };
   return (
     <div className="relative group/card">
       <button
         draggable
-        onDragStart={e => onDragStart(e, item.kind)}
+        onDragStart={onDragStart}
         onClick={onClick}
-        title={`${item.label}${item.description ? `: ${item.description}` : ''} - drag to canvas or click to place`}
-        className="w-full flex flex-col items-center gap-2 p-3 rounded-2xl bg-[var(--panel)] hover:bg-[var(--panel-soft)] border border-[var(--border)] hover:border-[var(--accent)] transition-all group cursor-grab active:cursor-grabbing shadow-[var(--shadow)]"
+        title={`${item.label}${item.description ? `: ${item.description}` : ''} (click to place or drag to the canvas)`}
+        className="part-tile"
       >
-        <div className="w-10 h-10 flex items-center justify-center text-[var(--accent)] group-hover:scale-110 transition-transform">
-          {item.icon}
-        </div>
-        <span className="text-[11px] font-mono text-[var(--muted)] group-hover:text-[var(--text)] truncate w-full text-center">
-          {item.label}
-        </span>
+        <span className="h-7 flex items-center justify-center text-[var(--accent)]">{item.icon}</span>
+        <span className="w-full truncate text-center text-[10px] font-mono">{item.label}</span>
       </button>
       {onDelete && (
-        <button
-          onClick={onDelete}
-          title="Delete component"
-          className="absolute -top-1 -right-1 w-5 h-5 bg-[var(--danger)] hover:opacity-80 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover/card:opacity-100 transition-opacity shadow-lg"
-        >
-          ×
+        <button onClick={onDelete} title={`Delete ${item.label}`} aria-label={`Delete ${item.label}`} className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[var(--danger)] text-white flex items-center justify-center opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100">
+          <X size={10} />
         </button>
       )}
     </div>

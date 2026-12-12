@@ -211,3 +211,10 @@
 .menu-item:disabled { opacity: 0.45; cursor: not-allowed; background: none; }
 .btn-stop { background: rgba(244, 113, 134, 0.16); color: var(--danger); }
 .btn-stop:hover:not(:disabled) { background: rgba(244, 113, 134, 0.26); }
+.part-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; min-width: 0;
+  padding: 6px 2px 4px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--muted); cursor: grab;
+}
+.part-tile:hover { border-color: var(--accent); background: var(--panel-soft); color: var(--text); }
+.part-tile:active { cursor: grabbing; }
