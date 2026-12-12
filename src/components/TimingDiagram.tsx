@@ -396,7 +396,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
                 </div>
 
                 <span
-                  className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
+                  className="w-2 h-2 rounded-full flex-shrink-0"
                   style={{
                     background:
                       (tr as ColoredTrace).color ?? SIG_COLOR["wire"],
@@ -467,7 +467,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
                 style={{ height: ROW_H }}
               >
                 <span
-                  className="w-2 h-2 rounded-full flex-shrink-0 shadow-[0_0_0_4px_rgba(255,255,255,0.6)]"
+                  className="w-2 h-2 rounded-full flex-shrink-0"
                   style={{ background: (tr as ColoredTrace).color ?? SIG_COLOR["wire"] }}
                 />
 
@@ -701,7 +701,7 @@ function WaveformContent({
           y1={0}
           x2={ti * TICK_W}
           y2={HEADER_H + traces.length * ROW_H}
-          stroke="#e4dcff"
+          stroke="var(--border)"
           strokeWidth={ti % 5 === 0 ? 0.8 : 0.4}
         />
       ))}
@@ -713,7 +713,7 @@ function WaveformContent({
             key={ti}
             x={ti * TICK_W + 2}
             y={HEADER_H - 6}
-            fill="#475569"
+            fill="var(--muted)"
             fontSize={8}
             fontFamily="monospace"
           >
@@ -727,7 +727,7 @@ function WaveformContent({
         y1={HEADER_H}
         x2={svgW}
         y2={HEADER_H}
-        stroke="#e4dcff"
+        stroke="var(--border)"
         strokeWidth={1}
       />
 
@@ -742,7 +742,7 @@ function WaveformContent({
               y={y0}
               width={svgW}
               height={ROW_H}
-              fill={ri % 2 === 0 ? "#f5f0ff66" : "transparent"}
+              fill={ri % 2 === 0 ? "var(--panel-soft)" : "transparent"}
             />
 
             <line
@@ -750,7 +750,7 @@ function WaveformContent({
               y1={y0 + ROW_H}
               x2={svgW}
               y2={y0 + ROW_H}
-              stroke="#e4dcff"
+              stroke="var(--border)"
               strokeWidth={0.5}
             />
 
