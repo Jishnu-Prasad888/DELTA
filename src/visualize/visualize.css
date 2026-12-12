@@ -19,7 +19,6 @@
 .vz-stage path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 
 .vz-line { stroke-width: 0.12; }
-.vz-thin { stroke-width: 0.07; }
 .vz-contact, .vz-contact path { stroke-width: 0.09; }
 .vz-outline { stroke-width: 0.1; }
 .vz-stage .vz-body { fill: var(--panel); stroke: var(--muted); stroke-width: 0.1; }

@@ -1,5 +1,5 @@
-// The parts as drawn in the Visualize view, in grid units. Gates show the
-// switches inside them, so it is visible why the output is what it is.
+// The parts as drawn in the Visualize view, in grid units. Each gate shows a
+// switch that closes when its output goes high.
 
 import React from 'react';
 import { getComponentDef, type Component, type LogicBitX, type PinId } from '../model/types';
@@ -120,79 +120,8 @@ function Gate({ kind, w, h, inputs, output, pins }: { kind: string; w: number; h
       <path d={outline(kind, l, r, h)} className="vz-body" style={{ stroke: COLOR[output] }} />
       {(kind === 'XOR' || kind === 'XNOR') && <path d={`M ${l - 0.3} 0 Q ${l + 0.5} ${h / 2} ${l - 0.3} ${h}`} className="vz-outline" stroke={COLOR[output]} />}
       {inverting && <circle cx={r + 0.22} cy={h / 2} r={0.2} className="vz-body" style={{ stroke: COLOR[output] }} />}
-      {/* A triangle only has room near its wide end. */}
-      <Switches kind={kind} left={l + (narrow ? 0.2 : 0.55)} right={r - (narrow ? 0.2 : 0.45)} mid={h / 2} a={inputs[0] ?? 'X'} b={inputs[1] ?? 'X'} />
-    </>
-  );
-}
-
-/** The switch circuit with the same behaviour as the gate, before any bubble. */
-function Switches({ kind, left, right, mid, a, b }: { kind: string; left: number; right: number; mid: number; a: LogicBitX; b: LogicBitX }) {
-  const span = right - left;
-  const wire = (d: string, live: boolean) => <path d={d} stroke={COLOR[live ? 1 : 0]} className="vz-thin" />;
-  const source = <circle cx={left} cy={mid} r={0.13} fill={COLOR[1]} />;
-
-  if (kind === 'NOT' || kind === 'BUFFER') {
-    const closed = kind === 'NOT' ? a === 0 : a === 1;
-    const at = left + span * 0.2;
-    return (
-      <>
-        {source}
-        {wire(`M ${left} ${mid} H ${at}`, true)}
-        <Contact x={at} y={mid} w={span * 0.5} closed={closed} color={COLOR[closed ? 1 : 0]} />
-        {wire(`M ${at + span * 0.5} ${mid} H ${right}`, closed)}
-      </>
-    );
-  }
-
-  const c = span * 0.3;
-  if (kind === 'AND' || kind === 'NAND') {
-    const first = left + span * 0.12;
-    const second = first + c + span * 0.16;
-    return (
-      <>
-        {source}
-        {wire(`M ${left} ${mid} H ${first}`, true)}
-        <Contact x={first} y={mid} w={c} closed={a === 1} color={COLOR[a === 1 ? 1 : 0]} />
-        {wire(`M ${first + c} ${mid} H ${second}`, a === 1)}
-        <Contact x={second} y={mid} w={c} closed={b === 1} color={COLOR[a === 1 && b === 1 ? 1 : 0]} />
-        {wire(`M ${second + c} ${mid} H ${right}`, a === 1 && b === 1)}
-      </>
-    );
-  }
-
-  if (kind === 'OR' || kind === 'NOR') {
-    const x = left + span * 0.3;
-    const either = a === 1 || b === 1;
-    return (
-      <>
-        {source}
-        {wire(`M ${left} ${mid} H ${left + span * 0.15} V ${mid - 0.3} H ${x}`, true)}
-        {wire(`M ${left + span * 0.15} ${mid} V ${mid + 0.45} H ${x}`, true)}
-        <Contact x={x} y={mid - 0.3} w={c} closed={a === 1} color={COLOR[a === 1 ? 1 : 0]} />
-        <Contact x={x} y={mid + 0.45} w={c} closed={b === 1} color={COLOR[b === 1 ? 1 : 0]} />
-        {wire(`M ${x + c} ${mid - 0.3} H ${right - span * 0.15} V ${mid} H ${right}`, either)}
-        {wire(`M ${x + c} ${mid + 0.45} H ${right - span * 0.15} V ${mid}`, b === 1)}
-      </>
-    );
-  }
-
-  // XOR: two changeover switches, as on a stairway light. They connect when
-  // exactly one input is high.
-  const up = mid - 0.35;
-  const down = mid + 0.35;
-  const from = a === 1 ? up : down;
-  const to = b === 1 ? down : up;
-  const live = from === to && a !== 'X' && b !== 'X';
-  const color = COLOR[live ? 1 : 0];
-  return (
-    <>
-      {source}
-      {wire(`M ${left + span * 0.3} ${up} H ${right - span * 0.3}`, a === 1)}
-      {wire(`M ${left + span * 0.3} ${down} H ${right - span * 0.3}`, a === 0)}
-      <path d={`M ${left} ${mid} L ${left + span * 0.3} ${from}`} stroke={COLOR[1]} className="vz-contact" />
-      <path d={`M ${right} ${mid} L ${right - span * 0.3} ${to}`} stroke={color} className="vz-contact" />
-      <circle cx={right} cy={mid} r={0.09} fill={color} />
+      {/* One switch per gate, closed while the output is 1. A triangle only has room near its wide end. */}
+      <Contact x={l + (narrow ? 0.25 : 0.8)} y={h / 2} w={narrow ? 0.9 : 1.1} closed={output === 1} color={COLOR[output]} />
     </>
   );
 }
