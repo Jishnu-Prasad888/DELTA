@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import type { GateKind } from '../model/types';
-import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent, registerCustomComponent } from '../model/types';
+import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent, registerCustomComponent, onCustomComponentsChanged } from '../model/types';
 import { useStore } from '../store';
 
 interface PaletteItem {
@@ -148,6 +148,7 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
 
   React.useEffect(() => {
     refreshCustomItems();
+    return onCustomComponentsChanged(refreshCustomItems);
   }, [refreshCustomItems]);
 
   const handleDeleteComponent = useCallback((kind: string, e: React.MouseEvent) => {
