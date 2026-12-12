@@ -10,9 +10,9 @@ import { Dock, openCode } from './app/Dock';
 import { useUiStore } from '../store/uiStore';
 import { useAccountStore } from '../store/accountStore';
 
-const MIN_PANEL_H = 120;
+const MIN_PANEL_H = 130;
 const MAX_PANEL_H = 600;
-const DEFAULT_PANEL_H = 220;
+const DEFAULT_PANEL_H = Math.max(160, Math.min(240, Math.round(window.innerHeight * 0.32)));
 
 /** Below this width the canvas and a right-hand pane can't both fit. */
 const NARROW = '(max-width: 899px)';
@@ -39,26 +39,27 @@ export function App() {
   const startYRef   = useRef(0);
   const startHRef   = useRef(DEFAULT_PANEL_H);
 
-  // Drag-to-resize the split panel
-  const onDragStart = useCallback((e: React.MouseEvent) => {
+  // Drag-to-resize the signals drawer
+  const onDragStart = useCallback((e: React.PointerEvent) => {
     draggingRef.current = true;
     startYRef.current   = e.clientY;
-    startHRef.current   = panelH;
+    // The drawer may be shorter than asked for on a small window.
+    startHRef.current   = e.currentTarget.parentElement?.clientHeight ?? panelH;
     e.preventDefault();
   }, [panelH]);
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       if (!draggingRef.current) return;
       const delta = startYRef.current - e.clientY;
       setPanelH(Math.max(MIN_PANEL_H, Math.min(MAX_PANEL_H, startHRef.current + delta)));
     };
     const onUp = () => { draggingRef.current = false; };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup',   onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup',   onUp);
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup',   onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup',   onUp);
     };
   }, []);
 
@@ -118,36 +119,30 @@ export function App() {
           </>
         )}
 
-        {/* Main column: Canvas + optional split panel */}
-        <div className="relative flex flex-col flex-1 min-h-0 overflow-hidden order-1">
-          <div className="flex-1 relative flex min-h-0 overflow-hidden">
-            <div className="relative flex-1 min-w-0 min-h-0">
-              <Canvas />
-            </div>
-            <Dock narrow={narrow} />
+        {/* The signals drawer takes height from the canvas only; the dock keeps its own. */}
+        <div className="relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden order-1">
+          <div className="relative flex-1 min-h-0">
+            <Canvas />
           </div>
 
-          {/* Drag handle (only in split mode) */}
           {panelMode === 'split' && (
-            <div
-              onMouseDown={onDragStart}
-              className="h-2 bg-gradient-to-r from-[#d9cef7] via-[#f7f1ff] to-[#c8f1e4] cursor-row-resize flex-shrink-0 transition-all shadow-[0_6px_18px_rgba(80,60,140,0.18)_inset,0_1px_0_rgba(255,255,255,0.8)]"
-              title="Drag to resize timing panel"
-            />
-          )}
-
-          {/* Split-pane timing diagram */}
-          {panelMode === 'split' && (
-            <div style={{ height: panelH, flexShrink: 0 }} className="overflow-hidden">
-              <TimingDiagram
-                mode="split"
-                panelTab={panelTab}
-                setPanelTab={setPanelTab}
-                onClose={() => setPanelMode('collapsed')}
-                onToggleExpand={() => setPanelMode('modal')}
-              />
+            <div className="flex flex-col shrink-0 px-3 pb-3" style={{ height: panelH, maxHeight: '65%' }}>
+              <div onPointerDown={onDragStart} className="h-2 shrink-0 cursor-row-resize" title="Drag to resize the signals panel" />
+              <div className="clay-panel flex-1 min-h-0 overflow-hidden">
+                <TimingDiagram
+                  mode="split"
+                  panelTab={panelTab}
+                  setPanelTab={setPanelTab}
+                  onClose={() => setPanelMode('collapsed')}
+                  onToggleExpand={() => setPanelMode('modal')}
+                />
+              </div>
             </div>
           )}
+        </div>
+
+        <div className="contents [&>aside]:order-1">
+          <Dock narrow={narrow} />
         </div>
 
         {libraryOpen && !narrow && librarySide === 'right' && <div className="flex shrink-0 h-full order-2">{library}</div>}

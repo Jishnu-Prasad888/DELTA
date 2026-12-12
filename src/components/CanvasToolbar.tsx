@@ -3,7 +3,7 @@
 import React from 'react';
 import { Cable, Hand, Maximize, Minus, MousePointer2, Plus } from 'lucide-react';
 import { useStore, WIRE_COLORS } from '../store';
-import { fitViewport, zoomAt } from '../interaction/viewport';
+import { frameViewport, zoomAt } from '../interaction/viewport';
 import { Menu } from './app/Menu';
 
 const TOOLS = [
@@ -25,7 +25,7 @@ export function CanvasToolbar({ size }: { size: () => { width: number; height: n
   const fit = () => {
     const { graph, setViewport } = useStore.getState();
     const { width, height } = size();
-    setViewport(fitViewport(graph, width, height) ?? { x: 80, y: 80, scale: 1 });
+    setViewport(frameViewport(graph, width, height) ?? { x: 80, y: 80, scale: 1 });
   };
 
   return (

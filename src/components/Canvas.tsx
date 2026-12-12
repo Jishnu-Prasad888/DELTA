@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import type { GateKind } from '../model/types';
 import { getIoNameIssues, isIoComponent, type IoComponent, type IoNameIssues } from '../model/graph';
 import { GRID } from '../renderer/Renderer';
-import { fitViewport } from '../interaction/viewport';
+import { frameViewport } from '../interaction/viewport';
 import { CanvasToolbar } from './CanvasToolbar';
 
 export function Canvas() {
@@ -24,7 +24,7 @@ export function Canvas() {
     const frame = requestAnimationFrame(() => {
       const { graph, setViewport } = useStore.getState();
       const { width, height } = size();
-      const view = width > 0 ? fitViewport(graph, width, height) : null;
+      const view = width > 0 ? frameViewport(graph, width, height) : null;
       if (view) setViewport(view);
     });
     return () => cancelAnimationFrame(frame);

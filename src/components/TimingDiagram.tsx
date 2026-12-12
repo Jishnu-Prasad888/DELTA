@@ -521,7 +521,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
 
   const timingContent = (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-4 py-2 bg-[var(--panel)] border-b border-[var(--border)] flex-shrink-0 select-none rounded-t-xl">
+      <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--panel)] border-b border-[var(--border)] flex-shrink-0 select-none rounded-t-xl whitespace-nowrap overflow-x-auto">
         <div className="flex items-center gap-2">
           <TabButton active={panelTab === 'timing'} onClick={() => setPanelTab('timing')}>Timing</TabButton>
           <TabButton active={panelTab === 'inputs'} onClick={() => setPanelTab('inputs')}>Inputs</TabButton>
@@ -529,18 +529,18 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
         </div>
 
           {panelTab === 'timing' && (
-            <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
+            <span className="text-[11px] font-mono text-[var(--muted)] ml-3 min-w-0 truncate">
               {totalTicks} ticks · {visibleOrderedTraces.length} signals
             </span>
           )}
 
         {panelTab === 'debug' && (
-          <span className="text-[11px] font-mono text-[var(--muted)] ml-3">
+          <span className="text-[11px] font-mono text-[var(--muted)] ml-3 min-w-0 truncate">
             {debugTotalTicks} ticks · {visibleDebugTraces.length} signals · {visibleComponents.length} comps
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {panelTab === 'timing' && orderedTraces.length > 0 && (
             <>
               <HeaderBtn
@@ -576,7 +576,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
                 const fallback = target === 'timing' ? 'inputs' : 'timing';
                 if (fallback !== target) setPanelTab(fallback as PanelTab);
               }}
-              label="Split this tab"
+              label="Split"
               title="Pin this tab on the right and keep other tabs on the left"
             />
           )}
@@ -584,7 +584,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
           {splitTab !== null && (
             <HeaderBtn
               onClick={clearSplit}
-              label="Remove split"
+              label="Unsplit"
               title="Return to single pane"
             />
           )}
@@ -974,7 +974,7 @@ function HeaderBtn({
     <button
       onClick={onClick}
       title={title}
-      className="px-3 py-1 rounded-full text-[11px] font-mono text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors shadow-[var(--inset)]"
+      className="px-2 py-1 rounded-full text-[11px] font-mono text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel-soft)] transition-colors shadow-[var(--inset)]"
     >
       {label}
     </button>

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { CircuitRenderer } from '../renderer/Renderer';
 import { ToolManager, handleWheel } from '../interaction/tools';
 import { useStore } from '../store';
+import { frameViewport, isFramed } from '../interaction/viewport';
 // ↓ Only change: point at the WASM-backed store.
 import { useSimStore } from '../store/simStore';
 
@@ -146,11 +147,13 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       if (w === lastSize.current.w && h === lastSize.current.h) return;
       const last = lastSize.current;
       lastSize.current = { w, h };
-      // Opening a panel keeps the middle of the view where it was.
+      // Opening a panel refits an untouched view; one the person has panned or
+      // zoomed just keeps its middle where it was.
       if (last.w > 0) {
-        const { interaction, setViewport } = useStore.getState();
-        const { x, y } = interaction.viewport;
-        setViewport({ x: x + (w - last.w) / 2, y: y + (h - last.h) / 2 });
+        const { graph, interaction, setViewport } = useStore.getState();
+        const view = interaction.viewport;
+        const refit = isFramed(view) ? frameViewport(graph, w, h) : null;
+        setViewport(refit ?? { x: view.x + (w - last.w) / 2, y: view.y + (h - last.h) / 2 });
       }
       if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
       resizeRaf.current = requestAnimationFrame(() => {
