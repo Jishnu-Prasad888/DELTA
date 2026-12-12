@@ -106,6 +106,8 @@ interface CircuitStore {
   resetGraph:          () => void;
   /** Switch to a different saved circuit: no undo back into the previous one. */
   openGraph:           (graph: CircuitGraph) => void;
+  /** Bumped when a different circuit lands on the canvas, so it gets framed. */
+  viewEpoch:           number;
   undo:                () => void;
   redo:                () => void;
   duplicateSelected:   () => void;
@@ -161,6 +163,7 @@ export const useStore = create<CircuitStore>()(
       past:    [],
       future:  [],
       canUndo: false,
+      viewEpoch: 0,
       canRedo: false,
       theme:   'light',
 
@@ -741,6 +744,7 @@ export const useStore = create<CircuitStore>()(
           s.selection = defaultSelection();
           s.interaction = defaultInteraction();
           if (viewport) s.interaction.viewport = viewport;
+          else s.viewEpoch += 1;
         });
       },
 
@@ -756,6 +760,7 @@ export const useStore = create<CircuitStore>()(
 
       openGraph: (graph) => {
         set(s => {
+          s.viewEpoch += 1;
           s.graph = graph;
           s.past = [];
           s.future = [];

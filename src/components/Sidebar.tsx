@@ -1,5 +1,4 @@
 import React, { useState, useCallback } from 'react';
-import { Cable, Hand, MousePointer2 } from 'lucide-react';
 import type { GateKind } from '../model/types';
 import { getCustomComponentDefs, BUILTIN_COMPONENT_DEFS, unregisterCustomComponent, registerCustomComponent } from '../model/types';
 import { useStore } from '../store';
@@ -18,9 +17,9 @@ const GROUP_ORDER = [
   'Parity', 'Sequential', 'I/O', 'Clock',
 ];
 
-type SidebarSectionId = 'tools' | 'search' | 'components';
+type SidebarSectionId = 'search' | 'components';
 
-const DEFAULT_SECTION_ORDER: SidebarSectionId[] = ['tools', 'search', 'components'];
+const DEFAULT_SECTION_ORDER: SidebarSectionId[] = ['search', 'components'];
 
 function normalizeOrder(order: SidebarSectionId[]): SidebarSectionId[] {
   const seen = new Set<SidebarSectionId>();
@@ -65,14 +64,10 @@ interface SidebarProps {
 }
 
 export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
-  const { setTool, interaction } = useStore(s => ({
-    setTool: s.setTool,
-    interaction: s.interaction,
-  }));
+  const interaction = useStore(s => s.interaction);
   const addComponent = useStore(s => s.addComponent);
 
   const [customItems, setCustomItems]     = useState<PaletteItem[]>([]);
-  const [expandTools, setExpandTools]     = useState(true);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery]       = useState('');
 
@@ -218,52 +213,7 @@ export function Sidebar({ onClose, onRequestDock, onDockHover }: SidebarProps) {
     setExpandedGroups(prev => ({ ...prev, [g]: prev[g] === false ? true : false }));
   }, []);
 
-  const handleToolClick = useCallback((toolId: 'select' | 'wire' | 'pan') => {
-    setTool(toolId);
-    onClose?.();
-  }, [setTool, onClose]);
-
-  const activeTool = interaction.tool;
-
   const sections: Record<SidebarSectionId, { content: React.ReactNode; grow?: boolean }> = {
-    tools: {
-      content: (
-        <div className="clay-panel p-3 overflow-hidden">
-          <button
-            onClick={() => setExpandTools(v => !v)}
-            className="flex w-full items-center justify-between text-[10px] font-mono text-[var(--muted)] hover:text-[var(--text)] uppercase tracking-widest mb-2 transition-colors"
-          >
-            <span>Tools</span>
-            <span className="text-[var(--text)]">{expandTools ? '▾' : '▸'}</span>
-          </button>
-          {expandTools && (
-            <div className="grid grid-cols-3 gap-2">
-              {([
-                { id: 'select', label: 'Select', key: 'V', icon: <MousePointer2 size={18} /> },
-                { id: 'wire',   label: 'Wire',   key: 'W', icon: <Cable size={18} /> },
-                { id: 'pan',    label: 'Pan',    key: 'H', icon: <Hand size={18} /> },
-              ] as const).map(tool => (
-                <button
-                  key={tool.id}
-                  title={`${tool.label} (${tool.key})`}
-                  onClick={() => handleToolClick(tool.id)}
-                  className={`group w-full py-2 rounded-xl text-[10px] leading-tight font-mono capitalize transition-all border whitespace-nowrap flex flex-col items-center gap-1 ${
-                    activeTool === tool.id
-                      ? 'bg-[var(--panel)] text-[var(--text)] border-[var(--border)] shadow-[var(--shadow)]'
-                      : 'bg-[var(--panel-soft)] text-[var(--muted)] border-transparent hover:text-[var(--text)] hover:shadow-[var(--shadow)]'
-                  }`}
-                >
-                  <span className="flex items-center justify-center w-7 h-7 rounded-lg">
-                    {tool.icon}
-                  </span>
-                  <span className="sr-only">{tool.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      ),
-    },
     search: {
       content: (
         <div className="clay-panel p-3">

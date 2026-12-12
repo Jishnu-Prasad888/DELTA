@@ -4,7 +4,7 @@
 
 import React, { useState } from 'react';
 import { Check, CircleUser, Ellipsis, PanelLeft, Redo2, Undo2 } from 'lucide-react';
-import { useStore, WIRE_COLORS } from '../store';
+import { useStore } from '../store';
 import { useUiStore } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
 import { useAccountStore } from '../store/accountStore';
@@ -174,21 +174,12 @@ function EditItems({ close }: { close: () => void }) {
 
 function ViewItems({ close, onShortcuts }: { close: () => void; onShortcuts: () => void }) {
   const theme = useStore((s) => s.theme);
-  const wireColor = useStore((s) => s.wireColor);
   const { libraryOpen, librarySide, set } = useUiStore();
   return (
     <>
       <Item label="Parts library" checked={libraryOpen} onClick={() => set({ libraryOpen: !libraryOpen })} />
       <Item label="Library on the right" checked={librarySide === 'right'} onClick={() => set({ librarySide: librarySide === 'right' ? 'left' : 'right' })} />
       <Item label="Dark theme" checked={theme === 'dark'} onClick={() => useStore.getState().setTheme(theme === 'dark' ? 'light' : 'dark')} />
-      <hr className="menu-sep" />
-      <p className="px-2 py-1 text-[11px] text-[var(--muted)]">Wire colour</p>
-      <div className="grid grid-cols-8 gap-1 px-2 pb-1">
-        {WIRE_COLORS.map(({ hex, label }) => (
-          <button key={hex} title={label} aria-label={`${label} wires`} aria-pressed={wireColor === hex} onClick={() => useStore.getState().setWireColor(hex)}
-            className={`w-5 h-5 rounded-full border border-[var(--border)] ${wireColor === hex ? 'ring-2 ring-offset-1 ring-offset-[var(--panel)] ring-[var(--accent)]' : ''}`} style={{ background: hex }} />
-        ))}
-      </div>
       <hr className="menu-sep" />
       <Item label="Keyboard shortcuts" onClick={() => { close(); onShortcuts(); }} />
     </>

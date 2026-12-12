@@ -144,7 +144,14 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       // Skip zero-size events (can fire mid-layout) to avoid clearing canvas
       if (w === 0 || h === 0) return;
       if (w === lastSize.current.w && h === lastSize.current.h) return;
+      const last = lastSize.current;
       lastSize.current = { w, h };
+      // Opening a panel keeps the middle of the view where it was.
+      if (last.w > 0) {
+        const { interaction, setViewport } = useStore.getState();
+        const { x, y } = interaction.viewport;
+        setViewport({ x: x + (w - last.w) / 2, y: y + (h - last.h) / 2 });
+      }
       if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
       resizeRaf.current = requestAnimationFrame(() => {
         renderer.resize(w, h);
