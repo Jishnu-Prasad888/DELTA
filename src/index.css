@@ -206,3 +206,8 @@
   font-size: 12px; font-weight: 600; color: var(--text);
 }
 .menu-item:hover { background: var(--panel-soft); }
+.bar-divider { width: 1px; height: 22px; margin: 0 4px; flex-shrink: 0; background: var(--border-strong); }
+.menu-sep { margin: 4px 0; border-color: var(--border); }
+.menu-item:disabled { opacity: 0.45; cursor: not-allowed; background: none; }
+.btn-stop { background: rgba(244, 113, 134, 0.16); color: var(--danger); }
+.btn-stop:hover:not(:disabled) { background: rgba(244, 113, 134, 0.26); }

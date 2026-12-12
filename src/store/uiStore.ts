@@ -11,6 +11,8 @@ interface UiStore {
   /** Set to ask the app to show the timing diagram. */
   signalsOpen: boolean;
   signalsTab: PanelTab;
+  libraryOpen: boolean;
+  librarySide: 'left' | 'right';
   /** Text waiting to be put in the tutor's input box. */
   draft: string;
   set(patch: Partial<Omit<UiStore, 'set' | 'askTutor'>>): void;
@@ -23,6 +25,8 @@ export const useUiStore = create<UiStore>()((set) => ({
   signalsOpen: false,
   signalsTab: 'timing',
   draft: '',
+  libraryOpen: window.innerWidth >= 900,
+  librarySide: 'left',
   set: (patch) => set(patch),
   askTutor: (draft) => set({ dockOpen: true, dockTab: 'tutor', draft }),
 }));

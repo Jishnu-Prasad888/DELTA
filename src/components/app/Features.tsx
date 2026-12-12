@@ -1,54 +1,14 @@
-// The additions to the DELTA interface: saved circuits, tutor, analysis and
-// accounts. Everything here sits on top of the existing toolbar and canvas.
+// The saved-circuit switcher and the banner offering to move local work into
+// an account.
 
 import React, { useState } from 'react';
-import { Check, ChevronDown, CircleUser, FilePlus2, GraduationCap, Pencil, Plus, Table2, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, FilePlus2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Menu } from './Menu';
-import { AccountDialog } from './AccountDialog';
 import { useStore } from '../../store';
-import { useUiStore, type DockTab } from '../../store/uiStore';
 import { useProjectStore } from '../../store/projectStore';
 import { useAccountStore } from '../../store/accountStore';
 import { EXAMPLES } from '../../model/examples';
 import { deserializeNetlist } from '../../model/netlist';
-
-const TOOL_BUTTON = 'btn btn-outline';
-const TABS: { id: DockTab; label: string; icon: React.ReactNode }[] = [
-  { id: 'tutor', label: 'Tutor', icon: <GraduationCap size={15} /> },
-  { id: 'analyze', label: 'Analyze', icon: <Table2 size={15} /> },
-];
-
-export function FeatureButtons() {
-  const { dockOpen, dockTab, set } = useUiStore();
-  const user = useAccountStore((s) => s.user);
-  const [account, setAccount] = useState(false);
-
-  return (
-    <div className="clay-panel relative z-30 self-start shrink-0 flex items-center gap-1 mx-2 mb-2 p-1 max-w-[calc(100%-1rem)]">
-      <ProjectMenu />
-      {TABS.map((t) => {
-        const active = dockOpen && dockTab === t.id;
-        return (
-          <button
-            key={t.id}
-            className={`${TOOL_BUTTON} ${active ? 'ring-2 ring-[var(--border-strong)]' : ''}`}
-            aria-pressed={active}
-            title={t.label}
-            onClick={() => set({ dockOpen: !active, dockTab: t.id })}
-          >
-            {t.icon}
-            <span className="hidden sm:inline">{t.label}</span>
-          </button>
-        );
-      })}
-      <button className={TOOL_BUTTON} title={user ? `Signed in as ${user.username}` : 'Sign in'} onClick={() => setAccount(true)}>
-        <CircleUser size={15} />
-        <span className="hidden xl:inline max-w-[100px] truncate">{user ? user.username : 'Sign in'}</span>
-      </button>
-      {account && <AccountDialog onClose={() => setAccount(false)} />}
-    </div>
-  );
-}
 
 export function ImportBanner() {
   const { user, localItems, importLocal, dismissImport } = useAccountStore();
@@ -64,7 +24,7 @@ export function ImportBanner() {
   );
 }
 
-function ProjectMenu() {
+export function ProjectMenu() {
   const { projects, currentId, name, saveState, error } = useProjectStore();
   const signedIn = useAccountStore((s) => !!s.user);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -86,7 +46,7 @@ function ProjectMenu() {
     <Menu
       title={`Circuits: ${name} (${status})`}
       width={280}
-      className={`${TOOL_BUTTON} ${saveState === 'error' ? 'text-[var(--danger)]' : ''}`}
+      className={`btn btn-outline ${saveState === 'error' ? 'text-[var(--danger)]' : ''}`}
       label={<><span className="truncate max-w-[110px]">{name}</span><ChevronDown size={14} className="shrink-0" /></>}
     >
       {(close) => (

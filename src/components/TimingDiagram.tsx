@@ -51,9 +51,11 @@ interface Props {
   panelTab: PanelTab;
   setPanelTab: (t: PanelTab) => void;
   onClose: () => void;
+  /** Switches between the docked drawer and the large overlay. */
+  onToggleExpand?: () => void;
 }
 
-export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
+export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleExpand }: Props) {
   const simTraces = useSimStore((s) => s.traces) as SignalTrace[];
   const tick = useSimStore((s) => s.tick);
   const graph = useStore(s => s.graph);
@@ -587,6 +589,9 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose }: Props) {
             />
           )}
 
+          {onToggleExpand && (
+            <HeaderBtn onClick={onToggleExpand} label={mode === "modal" ? "Dock" : "Expand"} title={mode === "modal" ? "Dock below the canvas" : "Open in a large view"} />
+          )}
           <HeaderBtn onClick={onClose} label="×" title="Close panel" />
         </div>
       </div>
