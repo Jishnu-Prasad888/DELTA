@@ -117,7 +117,11 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       useStore.getState().cancelWire();
     };
     const onWheel       = (e: WheelEvent)    => handleWheel(e, useStore.getState());
-    const onKey         = (e: KeyboardEvent) => { toolMgr.onKeyDown(e); handleGlobalKeys(e); };
+    const onKey         = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return; // e.g. Backspace in the tutor box must not delete parts
+      toolMgr.onKeyDown(e);
+      handleGlobalKeys(e);
+    };
     const onAuxClick    = (e: MouseEvent)    => { if (e.button === 1) e.preventDefault(); };
     const onContextMenu = (e: MouseEvent)    => e.preventDefault();
 
@@ -177,14 +181,18 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
   return { rendererRef, toolMgrRef };
 }
 
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    !!el?.isContentEditable ||
+    !!el?.closest?.('.monaco-editor')
+  );
+}
+
 function handleGlobalKeys(e: KeyboardEvent): void {
-  const target = e.target as HTMLElement | null;
-  if (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target?.isContentEditable ||
-    target?.closest?.('.monaco-editor')
-  ) return;
   const store = useStore.getState();
 
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
@@ -201,7 +209,7 @@ function handleGlobalKeys(e: KeyboardEvent): void {
     case 'v': case 'V': store.setTool('select'); break;
     case 'w': case 'W': store.setTool('wire');   break;
     case 'h': case 'H': store.setTool('pan');    break;
-    case 'Delete': case 'Backspace': store.removeSelected(); break;
+    case 'Delete': case 'Backspace': if (store.interaction.tool !== 'select') store.removeSelected(); break;
     case 'Escape':
       store.cancelWire();
       store.clearSelection();

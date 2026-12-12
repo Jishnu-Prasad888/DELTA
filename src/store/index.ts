@@ -104,6 +104,8 @@ interface CircuitStore {
   endDrag:             () => void;
   loadGraph:           (graph: CircuitGraph, options?: { preserveViewport?: boolean }) => void;
   resetGraph:          () => void;
+  /** Switch to a different saved circuit: no undo back into the previous one. */
+  openGraph:           (graph: CircuitGraph) => void;
   undo:                () => void;
   redo:                () => void;
   duplicateSelected:   () => void;
@@ -747,6 +749,18 @@ export const useStore = create<CircuitStore>()(
         set(s => {
           pushHistory(s, prev);
           s.graph = emptyGraph();
+          s.selection = defaultSelection();
+          s.interaction = defaultInteraction();
+        });
+      },
+
+      openGraph: (graph) => {
+        set(s => {
+          s.graph = graph;
+          s.past = [];
+          s.future = [];
+          s.canUndo = false;
+          s.canRedo = false;
           s.selection = defaultSelection();
           s.interaction = defaultInteraction();
         });

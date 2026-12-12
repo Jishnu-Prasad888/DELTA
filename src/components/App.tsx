@@ -6,10 +6,28 @@ import { TimingDiagram, type PanelMode, type PanelTab } from './TimingDiagram';
 import { CodeEditorModal } from './CodeEditorModal';
 import { useSimulation } from '../hooks/useSimulation';
 import { useStore } from '../store';
+import { FeatureButtons, FeaturePanel, ImportBanner } from './app/Features';
+import { useUiStore } from '../store/uiStore';
+import { useProjectStore } from '../store/projectStore';
+import { useAccountStore } from '../store/accountStore';
 
 const MIN_PANEL_H = 120;
 const MAX_PANEL_H = 600;
 const DEFAULT_PANEL_H = 220;
+
+/** Below this width the canvas and a right-hand pane can't both fit. */
+const NARROW = '(max-width: 899px)';
+
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW);
+    const update = () => setNarrow(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return narrow;
+}
 
 export function App() {
   // Start the simulation engine (clock ticker etc.)
@@ -18,7 +36,7 @@ export function App() {
   const [panelMode, setPanelMode]   = useState<PanelMode>('collapsed');
   const [panelH,    setPanelH]      = useState(DEFAULT_PANEL_H);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [codeEditorMode, setCodeEditorMode] = useState<'closed' | 'modal' | 'split'>('split');
+  const [codeEditorMode, setCodeEditorMode] = useState<'closed' | 'modal' | 'split'>(() => window.matchMedia(NARROW).matches ? 'closed' : 'split');
   const [codeSplitWidth, setCodeSplitWidth] = useState(520);
   const [codeMinWidth, setCodeMinWidth] = useState(360);
   const [collapsedPanel, setCollapsedPanel] = useState<'none' | 'canvas' | 'code'>('none');
@@ -98,6 +116,21 @@ export function App() {
     root.classList.add(`theme-${theme}`);
   }, [theme]);
 
+  // Restore the session, saved circuits and chats.
+  useEffect(() => {
+    void useAccountStore.getState().init();
+  }, []);
+  const projectId = useProjectStore(s => s.currentId);
+
+  // The analysis panel can ask for the timing diagram.
+  const wantsTiming = useUiStore(s => s.signalsOpen);
+  useEffect(() => {
+    if (!wantsTiming) return;
+    setPanelTab('timing');
+    setPanelMode('split');
+    useUiStore.getState().set({ signalsOpen: false });
+  }, [wantsTiming]);
+
   // Keyboard shortcut: Ctrl + ` opens split code editor
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -106,6 +139,7 @@ export function App() {
         e.preventDefault();
         setCodeEditorMode('split');
         setCollapsedPanel('none');
+        useUiStore.getState().set({ dockOpen: false });
       }
     };
     window.addEventListener('keydown', handler);
@@ -127,6 +161,7 @@ export function App() {
   const openCodeSplit = useCallback(() => {
     setCodeEditorMode('split');
     setCollapsedPanel('none');
+    useUiStore.getState().set({ dockOpen: false });
   }, []);
 
   const closeCodeEditor = useCallback(() => {
@@ -134,8 +169,14 @@ export function App() {
   }, []);
 
   const showSplit = codeEditorMode === 'split';
-  const canvasCollapsed = collapsedPanel === 'canvas';
-  const codeCollapsed = collapsedPanel === 'code';
+  // The tutor/analysis panel and the code editor share the right-hand column,
+  // so nothing ever sits on top of anything else.
+  const narrow = useNarrowScreen();
+  const dockOpen = useUiStore(s => s.dockOpen);
+  const rightOpen = showSplit || dockOpen;
+  const canvasCollapsed = !narrow && !dockOpen && showSplit && collapsedPanel === 'canvas';
+  const codeCollapsed = !narrow && !dockOpen && collapsedPanel === 'code';
+  const fillRight = narrow || canvasCollapsed;
 
   return (
     <div className={`flex flex-col h-screen w-screen overflow-hidden text-[var(--text)] font-ui theme-${theme}`}>
@@ -156,6 +197,8 @@ export function App() {
         onToggleSidebar={() => setSidebarOpen(v => !v)}
         onOpenCodeModal={openCodeSplit}
       />
+
+      <ImportBanner />
 
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* ── Mobile: sidebar as a fixed overlay drawer ─────────────────────── */}
@@ -185,73 +228,78 @@ export function App() {
         )}
 
         {/* Main column: Canvas + optional split panel */}
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden order-1">
-          {/* Canvas / Code split area */}
+        <div className="relative flex flex-col flex-1 min-h-0 overflow-hidden order-1">
+          <FeatureButtons />
+          {/* Canvas / right-hand column */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            {showSplit ? (
-              <div className="flex flex-1 min-h-0 overflow-hidden">
-                <div
-                  className="relative min-h-0"
-                  style={{
-                    flex: canvasCollapsed ? '0 0 52px' : '1 1 0%',
-                    minWidth: canvasCollapsed ? 52 : 200,
-                  }}
-                >
-                  {!canvasCollapsed && (
-                    <div className="absolute top-2 right-2 z-20">
-                      <button
-                        onClick={() => toggleCollapse('canvas')}
-                        className="clay-button px-2 py-1 text-[10px]"
-                        title="Collapse canvas"
-                      >
-                        Collapse
-                      </button>
-                    </div>
-                  )}
-                  {!canvasCollapsed && <Canvas />}
-                  {canvasCollapsed && (
-                    <div className="h-full w-full flex items-center justify-center">
-                      <button
-                        onClick={() => toggleCollapse('canvas')}
-                        className="clay-button px-2 py-1 text-[10px]"
-                        style={{ writingMode: 'vertical-rl' }}
-                        title="Expand canvas"
-                      >
-                        Expand Canvas
-                      </button>
-                    </div>
-                  )}
+            <div
+              className={`relative min-h-0 min-w-0 ${narrow && rightOpen ? 'hidden' : ''}`}
+              style={{
+                flex: canvasCollapsed ? '0 0 52px' : '1 1 0%',
+                minWidth: canvasCollapsed ? 52 : narrow ? 0 : 200,
+              }}
+            >
+              {!canvasCollapsed && showSplit && !dockOpen && !narrow && (
+                <div className="absolute top-2 right-2 z-20">
+                  <button
+                    onClick={() => toggleCollapse('canvas')}
+                    className="clay-button px-2 py-1 text-[10px]"
+                    title="Collapse canvas"
+                  >
+                    Collapse
+                  </button>
                 </div>
-
-                {/* Split handle */}
-                <div
-                  onMouseDown={handleSplitDragStart}
-                  className="w-1.5 cursor-col-resize bg-[var(--border)] hover:bg-[var(--border-strong)] transition-colors"
-                  title="Drag to resize code editor"
-                />
-
-                <div
-                  className="relative min-h-0"
-                  style={{
-                    flex: codeCollapsed ? '0 0 52px' : (canvasCollapsed ? '1 1 100%' : undefined),
-                    width: codeCollapsed ? 52 : (canvasCollapsed ? '100%' as any : Math.max(codeMinWidth, codeSplitWidth)),
-                    minWidth: codeCollapsed ? 52 : codeMinWidth,
-                    maxWidth: codeCollapsed ? 52 : (canvasCollapsed ? '100%' : '70vw'),
-                  }}
-                >
-                  <CodeEditorModal
-                    mode="split"
-                    isOpen={codeEditorMode === 'split'}
-                    onClose={closeCodeEditor}
-                    onRequestSplit={openCodeSplit}
-                    collapsed={codeCollapsed}
-                    onToggleCollapse={() => toggleCollapse('code')}
-                    onMinWidthChange={setCodeMinWidth}
-                  />
+              )}
+              {!canvasCollapsed && <Canvas />}
+              {canvasCollapsed && (
+                <div className="h-full w-full flex items-center justify-center">
+                  <button
+                    onClick={() => toggleCollapse('canvas')}
+                    className="clay-button px-2 py-1 text-[10px]"
+                    style={{ writingMode: 'vertical-rl' }}
+                    title="Expand canvas"
+                  >
+                    Expand Canvas
+                  </button>
                 </div>
+              )}
+            </div>
+
+            {rightOpen && !narrow && (
+              <div
+                onMouseDown={handleSplitDragStart}
+                className="w-1.5 flex-shrink-0 cursor-col-resize bg-[var(--border)] hover:bg-[var(--border-strong)] transition-colors"
+                title="Drag to resize"
+              />
+            )}
+
+            {rightOpen && (
+              <div
+                className="relative min-h-0 min-w-0"
+                style={
+                  fillRight ? { flex: '1 1 0%' }
+                  : codeCollapsed ? { flex: '0 0 52px' }
+                  : dockOpen ? { width: Math.max(360, codeSplitWidth), maxWidth: '50vw', flexShrink: 0 }
+                  : { width: Math.max(codeMinWidth, codeSplitWidth), minWidth: codeMinWidth, maxWidth: '70vw' }
+                }
+              >
+                {dockOpen && <FeaturePanel />}
+                {/* Hidden rather than closed behind the panel, so unsaved edits survive. */}
+                {showSplit && (
+                  <div className={dockOpen ? 'hidden' : 'h-full'}>
+                    <CodeEditorModal
+                      key={projectId ?? 'none'}
+                      mode="split"
+                      isOpen
+                      onClose={closeCodeEditor}
+                      onRequestSplit={openCodeSplit}
+                      collapsed={codeCollapsed}
+                      onToggleCollapse={() => toggleCollapse('code')}
+                      onMinWidthChange={setCodeMinWidth}
+                    />
+                  </div>
+                )}
               </div>
-            ) : (
-              <Canvas />
             )}
           </div>
 

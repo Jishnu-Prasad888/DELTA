@@ -160,7 +160,7 @@ export function Toolbar({ panelMode, setPanelMode, panelTab, setPanelTab, sideba
       </button>
 
       {/* ── Brand ─────────────────────────────────────────────────────────── */}
-      <div className="absolute left-3 sm:left-5 flex items-center gap-2 pr-4">
+      <div className="flex items-center gap-2 pr-1 min-[1360px]:absolute min-[1360px]:left-5 min-[1360px]:pr-4">
         <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--text)] select-none whitespace-nowrap flex-shrink-0">
           ◈ DELTA
         </span>

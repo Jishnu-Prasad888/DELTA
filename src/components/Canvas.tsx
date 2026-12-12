@@ -90,8 +90,11 @@ export function Canvas() {
         </div>
       )}
 
-      <CanvasStats counts={counts} />
-      <ToolHint tool={tool} wireActive={wireActive} />
+      {/* One footer for both, so they wrap instead of covering each other. */}
+      <div className="absolute inset-x-3 bottom-3 flex flex-wrap-reverse items-center justify-between gap-2 pointer-events-none">
+        <ToolHint tool={tool} wireActive={wireActive} />
+        <CanvasStats counts={counts} />
+      </div>
     </div>
   );
 }
@@ -195,7 +198,7 @@ function ToolHint({ tool, wireActive }: { tool: string; wireActive: boolean }) {
   if (!hint) return null;
 
   return (
-    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-4 py-2 bg-[var(--panel)]/95 backdrop-blur rounded-full border border-[var(--border)] text-[11px] font-mono text-[var(--muted)] pointer-events-none select-none whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden text-ellipsis shadow-[var(--shadow)]">
+    <div className="px-4 py-2 min-w-0 max-w-full bg-[var(--panel)]/95 backdrop-blur rounded-2xl border border-[var(--border)] text-[11px] font-mono text-[var(--muted)] select-none shadow-[var(--shadow)]">
       <span className="hidden sm:inline">{hint.full}</span>
       <span className="sm:hidden">{hint.short}</span>
     </div>
@@ -210,11 +213,11 @@ function CanvasStats({ counts }: { counts: { components: number; wires: number; 
   ];
 
   return (
-    <div className="absolute bottom-3 right-3 flex flex-wrap gap-2 justify-end pointer-events-none max-w-[calc(100%-1.5rem)]">
+    <div className="ml-auto flex flex-wrap gap-2 justify-end max-w-full">
       {items.map(item => (
         <div
           key={item.label}
-          className="clay-chip text-[11px] font-semibold text-[var(--muted)] bg-[var(--panel)]/95 backdrop-blur border border-[var(--border)] pointer-events-auto"
+          className="clay-chip text-[11px] font-semibold text-[var(--muted)] bg-[var(--panel)]/95 backdrop-blur border border-[var(--border)]"
         >
           <Activity size={13} /> {item.value} {item.label.toLowerCase()}
         </div>

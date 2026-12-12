@@ -1,9 +1,11 @@
 import type { CircuitRenderer } from '../renderer/Renderer';
 import type { useStore } from '../store';
 import type { ComponentId, PinId, Vec2, WireId } from '../model/types';
-import { getComponentDef, wireEndpoints } from '../model/types';
+import { getComponentDef } from '../model/types';
 import { GRID } from '../renderer/Renderer';
-import { orthoWaypoints, pointToSegmentDist } from '../wire/routing';
+import { pointToSegmentDist } from '../wire/routing';
+import { layoutWires } from '../wire/layout';
+import { toggleInput } from '../store/inputs';
 
 type Store = ReturnType<typeof useStore.getState>;
 
@@ -47,17 +49,14 @@ export abstract class Tool {
   protected hitTestWire(worldX: number, worldY: number): WireId | null {
     const { graph, interaction } = this.getStore();
     const thresh = 8 / interaction.viewport.scale;
-    for (const wid in graph.wires) {
-      const wire = graph.wires[wid as WireId];
-      const { from, to } = wireEndpoints(graph, wire);
-      const pts = orthoWaypoints(from, to);
+    for (const [wid, pts] of layoutWires(graph)) {
       for (let i = 0; i + 1 < pts.length; i++) {
         const dist = pointToSegmentDist(
           worldX, worldY,
           pts[i].x * GRID, pts[i].y * GRID,
           pts[i + 1].x * GRID, pts[i + 1].y * GRID,
         );
-        if (dist < thresh) return wid as WireId;
+        if (dist < thresh) return wid;
       }
     }
     return null;
@@ -101,6 +100,8 @@ export class SelectTool extends Tool {
   private boxSelecting = false;
   private boxStart: Vec2 | null = null;
   private dragMoved    = false;
+  /** Input switch under a plain click; toggled on release if it wasn't dragged. */
+  private clickedInput: ComponentId | null = null;
 
   onPointerDown(e: PointerEvent): void {
     if (e.button === 1) return;
@@ -111,6 +112,7 @@ export class SelectTool extends Tool {
     const compId = this.hitTestComponent(world.x, world.y);
     if (compId) {
       const additive = e.shiftKey;
+      this.clickedInput = !additive && store.graph.components[compId].kind === 'INPUT' ? compId : null;
       if (!store.selection.selectedComponentIds.has(compId)) {
         store.selectComponent(compId, additive);
       }
@@ -166,7 +168,11 @@ export class SelectTool extends Tool {
     const store = this.getStore();
     if (this.dragging) {
       if (this.dragMoved) store.commitDrag();
-      else store.endDrag();
+      else {
+        store.endDrag();
+        if (this.clickedInput) toggleInput(this.clickedInput);
+      }
+      this.clickedInput = null;
       this.dragging = false;
     }
     if (this.boxSelecting) {
