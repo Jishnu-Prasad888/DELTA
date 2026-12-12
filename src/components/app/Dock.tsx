@@ -1,7 +1,8 @@
 // The one right-hand panel: netlist code, AI tutor and analysis. The canvas
 // keeps the rest of the width, so none of them ever covers another.
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { dragResize } from '../../interaction/dragResize';
 import { Code2, GraduationCap, Table2, X } from 'lucide-react';
 import { CodeEditorModal } from '../CodeEditorModal';
 import { TutorPanel } from './TutorPanel';
@@ -29,33 +30,17 @@ export function Dock({ narrow }: { narrow: boolean }) {
   const projectId = useProjectStore((s) => s.currentId);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [codeMin, setCodeMin] = useState(MIN_WIDTH);
-  const drag = useRef<{ x: number; width: number } | null>(null);
-
   // Mounted on first use, then only hidden, so unsaved edits survive.
   const [codeUsed, setCodeUsed] = useState(false);
   useEffect(() => {
     if (dockOpen && dockTab === 'code') setCodeUsed(true);
   }, [dockOpen, dockTab]);
 
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (drag.current) setWidth(Math.max(MIN_WIDTH, drag.current.width + drag.current.x - e.clientX));
-    };
-    const onUp = () => { drag.current = null; };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-  }, []);
-
   const min = dockTab === 'code' ? Math.max(MIN_WIDTH, codeMin) : MIN_WIDTH;
   const shown = Math.max(min, width);
 
-  const startDrag = useCallback((e: React.PointerEvent) => {
-    drag.current = { x: e.clientX, width: shown };
-    e.preventDefault();
+  const startDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    dragResize(e, 'col-resize', (dx) => setWidth(Math.max(MIN_WIDTH, shown - dx)));
   }, [shown]);
 
   if (!dockOpen && !codeUsed) return null;

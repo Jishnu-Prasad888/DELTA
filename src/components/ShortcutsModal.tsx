@@ -14,7 +14,7 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
   const overlay = (
     <div
       className="fixed inset-0 z-[11000] flex items-center justify-center px-4 py-10 sm:py-12 bg-black/45 backdrop-blur-sm overflow-y-auto"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) onClose(); }}
       role="presentation"
     >
       <div

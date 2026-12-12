@@ -1,4 +1,6 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { dragResize } from '../interaction/dragResize';
+import { installMouseGuards } from '../interaction/guards';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 import { Canvas } from './Canvas';
@@ -35,33 +37,13 @@ export function App() {
   const [panelMode, setPanelMode]   = useState<PanelMode>('collapsed');
   const [panelH,    setPanelH]      = useState(DEFAULT_PANEL_H);
   const [panelTab, setPanelTab] = useState<PanelTab>('timing');
-  const draggingRef = useRef(false);
-  const startYRef   = useRef(0);
-  const startHRef   = useRef(DEFAULT_PANEL_H);
 
   // Drag-to-resize the signals drawer
-  const onDragStart = useCallback((e: React.PointerEvent) => {
-    draggingRef.current = true;
-    startYRef.current   = e.clientY;
+  const onDragStart = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     // The drawer may be shorter than asked for on a small window.
-    startHRef.current   = e.currentTarget.parentElement?.clientHeight ?? panelH;
-    e.preventDefault();
+    const from = e.currentTarget.parentElement?.clientHeight ?? panelH;
+    dragResize(e, 'row-resize', (_dx, dy) => setPanelH(Math.max(MIN_PANEL_H, Math.min(MAX_PANEL_H, from - dy))));
   }, [panelH]);
-
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (!draggingRef.current) return;
-      const delta = startYRef.current - e.clientY;
-      setPanelH(Math.max(MIN_PANEL_H, Math.min(MAX_PANEL_H, startHRef.current + delta)));
-    };
-    const onUp = () => { draggingRef.current = false; };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup',   onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup',   onUp);
-    };
-  }, []);
 
   const theme = useStore(s => s.theme);
 
@@ -70,6 +52,8 @@ export function App() {
     root.classList.remove('theme-light', 'theme-dark');
     root.classList.add(`theme-${theme}`);
   }, [theme]);
+
+  useEffect(() => installMouseGuards(), []);
 
   // Restore the session, saved circuits and chats.
   useEffect(() => {
@@ -111,7 +95,7 @@ export function App() {
       <ImportBanner />
 
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
-        {libraryOpen && !narrow && librarySide === 'left' && <div className="flex shrink-0 h-full order-0">{library}</div>}
+        {libraryOpen && !narrow && librarySide === 'left' && <div className="relative z-10 flex shrink-0 h-full order-0">{library}</div>}
         {libraryOpen && narrow && (
           <>
             <div className="absolute inset-0 z-30 bg-black/40" onClick={closeLibraryIfNarrow} />
@@ -145,7 +129,7 @@ export function App() {
           <Dock narrow={narrow} />
         </div>
 
-        {libraryOpen && !narrow && librarySide === 'right' && <div className="flex shrink-0 h-full order-2">{library}</div>}
+        {libraryOpen && !narrow && librarySide === 'right' && <div className="relative z-10 flex shrink-0 h-full order-2">{library}</div>}
       </div>
 
       {/* Modal timing diagram (rendered outside layout flow) */}

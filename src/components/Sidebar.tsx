@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import { GRID } from '../renderer/Renderer';
 import { AddComponentModal } from './AddComponentModal';
 import { freeSpot } from '../interaction/placement';
+import { dragResize } from '../interaction/dragResize';
 
 interface PaletteItem {
   kind: GateKind;
@@ -45,22 +46,6 @@ export function Sidebar({ onPlaced, side }: SidebarProps) {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [width, setWidth] = useState(220);
-  const drag = React.useRef<{ x: number; width: number } | null>(null);
-
-  React.useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (!drag.current) return;
-      const delta = (e.clientX - drag.current.x) * (side === 'left' ? 1 : -1);
-      setWidth(Math.max(180, Math.min(360, drag.current.width + delta)));
-    };
-    const onUp = () => { drag.current = null; };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-  }, [side]);
 
   const refreshCustomItems = useCallback(() => {
     setCustomItems(
@@ -159,8 +144,8 @@ export function Sidebar({ onPlaced, side }: SidebarProps) {
         <button className="btn m-2 !border-[var(--border)]" onClick={() => setCreating(true)}><Plus size={14} /> New component</button>
       </div>
       <div
-        onPointerDown={e => { drag.current = { x: e.clientX, width }; e.preventDefault(); }}
-        className={`absolute top-0 bottom-3 w-2 cursor-col-resize ${side === 'left' ? '-right-1' : '-left-1'}`}
+        onPointerDown={e => dragResize(e, 'col-resize', dx => setWidth(Math.max(180, Math.min(360, width + (side === 'left' ? dx : -dx)))))}
+        className={`absolute z-10 top-0 bottom-3 w-2 cursor-col-resize ${side === 'left' ? '-right-1' : '-left-1'}`}
         title="Drag to resize"
       />
       {creating && <AddComponentModal onClose={() => setCreating(false)} />}

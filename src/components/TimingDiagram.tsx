@@ -649,7 +649,7 @@ export function TimingDiagram({ mode, panelTab, setPanelTab, onClose, onToggleEx
           bg-black/30 backdrop-blur-sm sm:pb-4
         "
         onMouseDown={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (e.button === 0 && e.target === e.currentTarget) onClose();
         }}
       >
         <div

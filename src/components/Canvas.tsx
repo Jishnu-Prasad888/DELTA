@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useCallback, useEffect, useState } from 'react'
 import { Pencil } from 'lucide-react';
 import { useCircuitCanvas } from '../hooks/useCircuitCanvas';
 import { useStore } from '../store';
-import type { GateKind } from '../model/types';
+import { getComponentDef, type GateKind } from '../model/types';
 import { getIoNameIssues, isIoComponent, type IoComponent, type IoNameIssues } from '../model/graph';
 import { GRID } from '../renderer/Renderer';
 import { frameViewport } from '../interaction/viewport';
@@ -61,7 +61,8 @@ export function Canvas() {
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     const kind = (e.dataTransfer.getData('application/x-logisim-component') || e.dataTransfer.getData('text/plain')) as GateKind;
-    if (!kind) return;
+    // Dragged text or links also arrive here.
+    if (!kind || !getComponentDef(kind)) return;
     const renderer = rendererRef.current;
     if (!renderer) return;
     const rect   = (e.currentTarget as HTMLElement).getBoundingClientRect();
