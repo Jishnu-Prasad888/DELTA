@@ -51,8 +51,8 @@ export function TopBar(props: Props) {
         <button className={`btn btn-icon ${libraryOpen ? 'btn-active' : ''}`} title="Parts library" aria-label="Parts library" aria-pressed={libraryOpen} onClick={() => set({ libraryOpen: !libraryOpen })}>
           <PanelLeft size={16} />
         </button>
-        <span className="hidden sm:block px-1 text-[15px] font-bold tracking-tight whitespace-nowrap select-none">◈ DELTA</span>
-        <span className="bar-divider hidden sm:block" />
+        <span className="hidden md:block px-1 text-[15px] font-bold tracking-tight whitespace-nowrap select-none">◈ DELTA</span>
+        <span className="bar-divider hidden md:block" />
         <ProjectMenu />
         <nav className="hidden lg:flex items-center">
           <Menu title="File" label={<>File</>} width={230}>{menus.file}</Menu>
@@ -74,7 +74,7 @@ export function TopBar(props: Props) {
             )}
           </Menu>
         </div>
-        <div className="hidden md:flex items-center">
+        <div className="hidden lg:flex items-center">
           <span className="bar-divider" />
           <button className="btn btn-icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Undo2 size={16} /></button>
           <button className="btn btn-icon" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Redo2 size={16} /></button>
@@ -89,7 +89,7 @@ export function TopBar(props: Props) {
         {DOCK_TABS.map((t) => {
           const active = dockOpen && dockTab === t.id;
           return (
-            <button key={t.id} className={`btn ${active ? 'btn-active' : ''}`} title={t.label} aria-label={t.label} aria-pressed={active} onClick={() => set({ dockOpen: !active, dockTab: t.id })}>
+            <button key={t.id} className={`btn px-1.5 min-[400px]:px-2.5 ${active ? 'btn-active' : ''}`} title={t.label} aria-label={t.label} aria-pressed={active} onClick={() => set({ dockOpen: !active, dockTab: t.id })}>
               {t.icon}<span className="hidden xl:inline">{t.label}</span>
             </button>
           );
