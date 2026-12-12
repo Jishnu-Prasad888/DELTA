@@ -6,6 +6,7 @@ import { GRID } from '../renderer/Renderer';
 import { pointToSegmentDist } from '../wire/routing';
 import { layoutWires } from '../wire/layout';
 import { toggleInput } from '../store/inputs';
+import { Gesture } from './gesture.ts';
 
 type Store = ReturnType<typeof useStore.getState>;
 
@@ -19,7 +20,6 @@ export abstract class Tool {
   abstract onPointerDown(e: PointerEvent): void;
   abstract onPointerMove(e: PointerEvent): void;
   abstract onPointerUp(e: PointerEvent): void;
-  onKeyDown(_e: KeyboardEvent): void {}
 
   protected canvasPoint(e: PointerEvent): Vec2 {
     return this.renderer.screenToWorld(e.offsetX, e.offsetY);
@@ -95,41 +95,47 @@ export abstract class Tool {
 }
 
 // ─── Select Tool ──────────────────────────────────────────────────────────────
+/** A press has to travel this far, in screen pixels, before it moves a part. */
+const DRAG_THRESHOLD = 4;
+
+interface Press {
+  id: ComponentId;
+  x: number;
+  y: number;
+  offset: Vec2;
+  from: Vec2;
+  shift: boolean;
+  wasSelected: boolean;
+}
+
 export class SelectTool extends Tool {
-  private dragging     = false;
-  private boxSelecting = false;
-  private boxStart: Vec2 | null = null;
-  private dragMoved    = false;
-  /** Input switch under a plain click; toggled on release if it wasn't dragged. */
-  private clickedInput: ComponentId | null = null;
+  private press: Press | null = null;
+  private dragging = false;
+  private box: { start: Vec2; additive: boolean } | null = null;
 
   onPointerDown(e: PointerEvent): void {
-    if (e.button === 1) return;
     const world = this.canvasPoint(e);
     const grid  = this.gridPoint(e);
     const store = this.getStore();
 
-    const compId = this.hitTestComponent(world.x, world.y);
-    if (compId) {
-      const additive = e.shiftKey;
-      this.clickedInput = !additive && store.graph.components[compId].kind === 'INPUT' ? compId : null;
-      if (!store.selection.selectedComponentIds.has(compId)) {
-        store.selectComponent(compId, additive);
-      }
-      const comp   = store.graph.components[compId];
-      const offset = { x: grid.x - comp.position.x, y: grid.y - comp.position.y };
-      store.startDrag(compId, offset);
-      this.dragging   = true;
-      this.dragMoved  = false;
+    const id = this.hitTestComponent(world.x, world.y);
+    if (id) {
+      const wasSelected = store.selection.selectedComponentIds.has(id);
+      // Deselecting waits for the release, so a selected group can be dragged.
+      if (!wasSelected) store.selectComponent(id, e.shiftKey);
+      const from = store.graph.components[id].position;
+      this.press = {
+        id, x: e.clientX, y: e.clientY, from, wasSelected, shift: e.shiftKey,
+        offset: { x: grid.x - from.x, y: grid.y - from.y },
+      };
       return;
     }
 
     const wireId = this.hitTestWire(world.x, world.y);
     if (wireId) { store.selectWire(wireId, e.shiftKey); return; }
 
-    store.clearSelection();
-    this.boxSelecting = true;
-    this.boxStart     = grid;
+    if (!e.shiftKey) store.clearSelection();
+    this.box = { start: grid, additive: e.shiftKey };
     store.setSelectionBox({ start: grid, end: grid });
   }
 
@@ -138,20 +144,21 @@ export class SelectTool extends Tool {
     const grid  = this.gridPoint(e);
     const store = this.getStore();
 
-    if (this.dragging) {
-      const id = store.interaction.dragComponentId;
-      if (id) {
-        const off = store.interaction.dragOffset;
-        const newPos = { x: grid.x - off.x, y: grid.y - off.y };
-        const curr = store.graph.components[id]?.position;
-        if (curr && (curr.x !== newPos.x || curr.y !== newPos.y)) this.dragMoved = true;
-        store.updateDrag(newPos);
+    const press = this.press;
+    if (press) {
+      if (!this.dragging) {
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_THRESHOLD) return;
+        store.startDrag(press.id, press.offset);
+        this.dragging = true;
       }
+      const next = { x: grid.x - press.offset.x, y: grid.y - press.offset.y };
+      const current = this.getStore().graph.components[press.id]?.position;
+      if (current && (current.x !== next.x || current.y !== next.y)) store.updateDrag(next);
       return;
     }
 
-    if (this.boxSelecting && this.boxStart) {
-      store.setSelectionBox({ start: this.boxStart, end: grid });
+    if (this.box) {
+      store.setSelectionBox({ start: this.box.start, end: grid });
       return;
     }
 
@@ -166,26 +173,31 @@ export class SelectTool extends Tool {
 
   onPointerUp(_e: PointerEvent): void {
     const store = this.getStore();
-    if (this.dragging) {
-      if (this.dragMoved) store.commitDrag();
-      else {
-        store.endDrag();
-        if (this.clickedInput) toggleInput(this.clickedInput);
-      }
-      this.clickedInput = null;
-      this.dragging = false;
+    const press = this.press;
+    if (press && this.dragging) {
+      const at = store.graph.components[press.id]?.position;
+      // Dragging a part back where it started is not an edit.
+      if (at && (at.x !== press.from.x || at.y !== press.from.y)) store.commitDrag();
+      else store.endDrag();
+    } else if (press) {
+      if (press.wasSelected) store.selectComponent(press.id, press.shift);
+      if (!press.shift && store.graph.components[press.id]?.kind === 'INPUT') toggleInput(press.id);
     }
-    if (this.boxSelecting) {
-      store.applySelectionBox();
-      this.boxSelecting = false;
-      this.boxStart = null;
-    }
+    if (this.box) store.applySelectionBox(this.box.additive);
+    this.reset();
   }
 
-  onKeyDown(e: KeyboardEvent): void {
+  cancel(): void {
     const store = this.getStore();
-    if (e.key === 'Delete' || e.key === 'Backspace') store.removeSelected();
-    if (e.key === 'Escape') store.clearSelection();
+    if (this.dragging) store.cancelDrag();
+    if (this.box) store.setSelectionBox(null);
+    this.reset();
+  }
+
+  private reset(): void {
+    this.press = null;
+    this.dragging = false;
+    this.box = null;
   }
 }
 
@@ -203,9 +215,6 @@ export class WireTool extends Tool {
   private nearPin: { pinId: PinId; gridPos: Vec2 } | null = null;
 
   onPointerDown(e: PointerEvent): void {
-    if (e.button === 2) { this.cancelAndReset(); return; }
-    if (e.button !== 0) return;
-
     const world = this.canvasPoint(e);
     const store = this.getStore();
     const wd    = store.interaction.wireDraw;
@@ -261,109 +270,103 @@ export class WireTool extends Tool {
   }
 
   onPointerUp(_e: PointerEvent): void {}
-
-  onKeyDown(e: KeyboardEvent): void {
-    if (e.key === 'Escape') { this.cancelAndReset(); return; }
-    if (e.key === 'Backspace') {
-      // Remove last anchor
-      this.getStore().removeLastWireAnchor();
-    }
-  }
-
-  private cancelAndReset(): void {
-    const store = this.getStore();
-    store.cancelWire();
-    store.setHoveredPin(null);
-  }
-}
-
-// ─── Pan Tool ─────────────────────────────────────────────────────────────────
-export class PanTool extends Tool {
-  private panning = false;
-  private lastX = 0;
-  private lastY = 0;
-
-  onPointerDown(e: PointerEvent): void {
-    this.panning = true;
-    this.lastX = e.clientX; this.lastY = e.clientY;
-  }
-  onPointerMove(e: PointerEvent): void {
-    if (!this.panning) return;
-    const dx = e.clientX - this.lastX;
-    const dy = e.clientY - this.lastY;
-    this.lastX = e.clientX; this.lastY = e.clientY;
-    const { viewport } = this.getStore().interaction;
-    this.getStore().setViewport({ x: viewport.x + dx, y: viewport.y + dy });
-  }
-  onPointerUp(_e: PointerEvent): void { this.panning = false; }
-}
-
-// ─── Zoom ─────────────────────────────────────────────────────────────────────
-export function handleWheel(e: WheelEvent, store: Store): void {
-  e.preventDefault();
-  const { viewport } = store.interaction;
-  const factor    = e.deltaY < 0 ? 1.12 : 0.9;
-  const newScale  = Math.max(0.1, Math.min(8, viewport.scale * factor));
-  const mouseX    = (e as any).offsetX as number;
-  const mouseY    = (e as any).offsetY as number;
-  const newX = mouseX - (mouseX - viewport.x) * (newScale / viewport.scale);
-  const newY = mouseY - (mouseY - viewport.y) * (newScale / viewport.scale);
-  store.setViewport({ x: newX, y: newY, scale: newScale });
 }
 
 // ─── Tool Manager ─────────────────────────────────────────────────────────────
+/**
+ * Routes canvas pointer events. Only one gesture runs at a time: the middle
+ * button (or Space, or the pan tool) pans, the left button uses the current
+ * tool, the right button cancels, and every other button does nothing.
+ */
 export class ToolManager {
-  private tools: Record<string, Tool>;
-  private current: Tool;
+  private select: SelectTool;
+  private wire: WireTool;
+  private gesture = new Gesture();
+  private last = { x: 0, y: 0 };
+  private space = false;
 
-  private mmPanning = false;
-  private mmLastX   = 0;
-  private mmLastY   = 0;
-
-  constructor(renderer: CircuitRenderer, getStore: () => Store) {
-    this.tools = {
-      select: new SelectTool(renderer, getStore),
-      wire:   new WireTool(renderer, getStore),
-      pan:    new PanTool(renderer, getStore),
-    };
-    this.current = this.tools.select;
-    this.getStore = getStore;
+  constructor(
+    renderer: CircuitRenderer,
+    private getStore: () => Store,
+    private canvas: HTMLCanvasElement,
+  ) {
+    this.select = new SelectTool(renderer, getStore);
+    this.wire = new WireTool(renderer, getStore);
   }
 
-  private getStore: () => Store;
-
-  setTool(name: string): void {
-    this.current = this.tools[name] ?? this.tools.select;
+  private get current(): Tool | null {
+    const { tool } = this.getStore().interaction;
+    return tool === 'wire' ? this.wire : tool === 'select' ? this.select : null;
   }
 
-  onPointerDown(e: PointerEvent): void {
-    if (e.button === 1) {
-      e.preventDefault();
-      this.mmPanning = true;
-      this.mmLastX   = e.clientX;
-      this.mmLastY   = e.clientY;
-      return;
+  /** True while a button is held on the canvas. */
+  get busy(): boolean {
+    return this.gesture.kind !== null;
+  }
+
+  /** The wheel is being held down as a button. */
+  get middleHeld(): boolean {
+    return this.gesture.isMiddle;
+  }
+
+  setSpaceHeld(held: boolean): void {
+    this.space = held;
+    this.updateCursor();
+  }
+
+  /** True if a gesture started, so the caller should capture the pointer. */
+  onPointerDown(e: PointerEvent): boolean {
+    if (!e.isPrimary || this.busy) return false;
+    const { tool, wireDraw } = this.getStore().interaction;
+
+    if (e.button === 2) {
+      if (wireDraw.active) this.getStore().cancelWire();
+      return false;
     }
-    this.current.onPointerDown(e);
+    if (e.button !== 0 && e.button !== 1) return false;
+
+    const pans = e.button === 1 || this.space || tool === 'pan';
+    this.gesture.begin(pans ? 'pan' : 'tool', e);
+    if (pans) {
+      this.last = { x: e.clientX, y: e.clientY };
+      this.updateCursor();
+    } else {
+      this.current?.onPointerDown(e);
+    }
+    return true;
   }
 
   onPointerMove(e: PointerEvent): void {
-    if (this.mmPanning) {
-      const dx = e.clientX - this.mmLastX;
-      const dy = e.clientY - this.mmLastY;
-      this.mmLastX = e.clientX;
-      this.mmLastY = e.clientY;
-      const { viewport } = this.getStore().interaction;
-      this.getStore().setViewport({ x: viewport.x + dx, y: viewport.y + dy });
+    const status = this.gesture.status(e);
+    if (status === 'foreign') return;
+    if (status === 'released') { this.finish(e); return; }
+
+    if (this.gesture.kind === 'pan') {
+      const { interaction, setViewport } = this.getStore();
+      const { x, y } = interaction.viewport;
+      setViewport({ x: x + e.clientX - this.last.x, y: y + e.clientY - this.last.y });
+      this.last = { x: e.clientX, y: e.clientY };
       return;
     }
-    this.current.onPointerMove(e);
+    this.current?.onPointerMove(e);
   }
 
   onPointerUp(e: PointerEvent): void {
-    if (e.button === 1) { this.mmPanning = false; return; }
-    this.current.onPointerUp(e);
+    if (this.gesture.status(e) !== 'foreign') this.finish(e);
   }
 
-  onKeyDown(e: KeyboardEvent): void { this.current.onKeyDown(e); }
+  /** Abandons the gesture and undoes what it had not yet committed. */
+  cancel(): void {
+    if (this.gesture.end() === 'tool') this.select.cancel();
+    this.updateCursor();
+  }
+
+  private finish(e: PointerEvent): void {
+    if (this.gesture.end() === 'tool') this.current?.onPointerUp(e);
+    this.updateCursor();
+  }
+
+  private updateCursor(): void {
+    this.canvas.style.cursor = this.gesture.kind === 'pan' ? 'grabbing' : this.space ? 'grab' : '';
+  }
 }

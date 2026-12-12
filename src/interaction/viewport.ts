@@ -3,8 +3,9 @@
 import { getComponentDef, type CircuitGraph } from '../model/types';
 import { layoutWires } from '../wire/layout';
 import { GRID } from '../renderer/Renderer';
+import type { Viewport } from './wheel';
 
-export interface Viewport { x: number; y: number; scale: number }
+export { zoomAt, type Viewport } from './wheel';
 
 const PAD = 48;
 /** Less margin when the canvas is short, so the circuit stays readable. */
@@ -50,11 +51,4 @@ export function frameViewport(graph: CircuitGraph, width: number, height: number
 /** True until the person pans or zooms away from the framed view. */
 export function isFramed(view: Viewport): boolean {
   return !!framed && view.x === framed.x && view.y === framed.y && view.scale === framed.scale;
-}
-
-/** Zooms by `factor`, keeping the point (cx, cy) of the canvas where it is. */
-export function zoomAt(view: Viewport, factor: number, cx: number, cy: number): Viewport {
-  const scale = Math.max(0.1, Math.min(8, view.scale * factor));
-  const k = scale / view.scale;
-  return { scale, x: cx - (cx - view.x) * k, y: cy - (cy - view.y) * k };
 }

@@ -95,13 +95,16 @@ interface CircuitStore {
   setHover:            (componentId: ComponentId | null, wireId: WireId | null) => void;
   setHoveredPin:       (pinId: PinId | null) => void;
   setSelectionBox:     (box: { start: Vec2; end: Vec2 } | null) => void;
-  applySelectionBox:   () => void;
+  /** `additive` keeps what was already selected (Shift+drag). */
+  applySelectionBox:   (additive?: boolean) => void;
   setTool:             (tool: ToolMode) => void;
   setViewport:         (vp: Partial<InteractionState['viewport']>) => void;
   startDrag:           (id: ComponentId, offset: Vec2) => void;
   updateDrag:          (pos: Vec2) => void;
   commitDrag:          () => void;
   endDrag:             () => void;
+  /** Puts dragged parts back where they started. */
+  cancelDrag:          () => void;
   loadGraph:           (graph: CircuitGraph, options?: { preserveViewport?: boolean }) => void;
   resetGraph:          () => void;
   /** Switch to a different saved circuit: no undo back into the previous one. */
@@ -474,7 +477,7 @@ export const useStore = create<CircuitStore>()(
         set(s => { s.interaction.selectionBox = box; });
       },
 
-      applySelectionBox: () => {
+      applySelectionBox: (additive = false) => {
         set(s => {
           const box = s.interaction.selectionBox;
           if (!box) return;
@@ -482,7 +485,7 @@ export const useStore = create<CircuitStore>()(
           const maxX = Math.max(box.start.x, box.end.x);
           const minY = Math.min(box.start.y, box.end.y);
           const maxY = Math.max(box.start.y, box.end.y);
-          const selected = new Set<ComponentId>();
+          const selected = new Set<ComponentId>(additive ? s.selection.selectedComponentIds : []);
           for (const id in s.graph.components) {
             const comp = s.graph.components[id as ComponentId];
             if (comp.position.x >= minX && comp.position.x <= maxX &&
@@ -575,6 +578,12 @@ export const useStore = create<CircuitStore>()(
           s.interaction.dragSelection = [];
           s.interaction.dragStartPositions = {};
         });
+      },
+
+      cancelDrag: () => {
+        const { dragStartPos } = get().interaction;
+        if (dragStartPos) get().updateDrag(dragStartPos);
+        get().endDrag();
       },
 
       endDrag: () => {

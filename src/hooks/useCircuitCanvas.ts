@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CircuitRenderer } from '../renderer/Renderer';
-import { ToolManager, handleWheel } from '../interaction/tools';
+import { ToolManager } from '../interaction/tools';
+import { wheelView } from '../interaction/wheel';
 import { useStore } from '../store';
 import { frameViewport, isFramed } from '../interaction/viewport';
 // ↓ Only change: point at the WASM-backed store.
@@ -21,7 +22,8 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     renderer.resize();
     renderer.markAllDirty();
 
-    const toolMgr = new ToolManager(renderer, () => useStore.getState());
+    const toolMgr = new ToolManager(renderer, () => useStore.getState(), canvas);
+    canvas.style.touchAction = 'none'; // the gestures are handled here, not by scrolling
     toolMgrRef.current = toolMgr;
 
     // ── Subscribe to store → push to renderer ────────────────────────────────
@@ -64,7 +66,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       }
 
       if (state.interaction.tool !== prev.interaction.tool) {
-        toolMgr.setTool(state.interaction.tool);
+        toolMgr.cancel();
       }
 
       if (state.wireColor !== prev.wireColor) {
@@ -94,9 +96,8 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
 
     // ── Pointer events ───────────────────────────────────────────────────────
     const onDown  = (e: PointerEvent) => {
-      if (e.button === 1) e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
-      toolMgr.onPointerDown(e);
+      if (e.button === 1) e.preventDefault(); // no autoscroll
+      if (toolMgr.onPointerDown(e)) canvas.setPointerCapture(e.pointerId);
     };
     const clearHover = () => {
       const store = useStore.getState();
@@ -105,22 +106,23 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     };
 
     const onMove  = (e: PointerEvent) => toolMgr.onPointerMove(e);
-    const onUp    = (e: PointerEvent) => {
-      canvas.releasePointerCapture(e.pointerId);
-      toolMgr.onPointerUp(e);
-    };
-    const onLeave = () => {
-      clearHover();
-      useStore.getState().cancelWire();
-    };
+    const onUp    = (e: PointerEvent) => toolMgr.onPointerUp(e);
+    // Leaving the canvas keeps a half-drawn wire, so the toolbar can be used.
+    const onLeave = clearHover;
+    // The press was taken away (context menu, touch scroll, window switch).
     const onCancel = () => {
+      toolMgr.cancel();
       clearHover();
-      useStore.getState().cancelWire();
     };
-    const onWheel       = (e: WheelEvent)    => handleWheel(e, useStore.getState());
+    // Trackpads and wheel mice often tick while the wheel is being clicked.
+    const onWheel       = (e: WheelEvent)    => {
+      e.preventDefault();
+      if (e.buttons & 4 || toolMgr.middleHeld) return;
+      const { interaction, setViewport } = useStore.getState();
+      setViewport(wheelView(interaction.viewport, e));
+    };
     const onKey         = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return; // e.g. Backspace in the tutor box must not delete parts
-      toolMgr.onKeyDown(e);
       handleGlobalKeys(e);
     };
     const onAuxClick    = (e: MouseEvent)    => { if (e.button === 1) e.preventDefault(); };
@@ -134,6 +136,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     canvas.addEventListener('contextmenu',   onContextMenu);
     canvas.addEventListener('pointerleave',  onLeave);
     canvas.addEventListener('pointercancel', onCancel);
+    canvas.addEventListener('lostpointercapture', onCancel);
     window.addEventListener('keydown',       onKey);
     window.addEventListener('blur',          onCancel);
 
@@ -179,6 +182,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       canvas.removeEventListener('contextmenu',   onContextMenu);
       canvas.removeEventListener('pointerleave',  onLeave);
       canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('lostpointercapture', onCancel);
       window.removeEventListener('keydown',       onKey);
       window.removeEventListener('blur',          onCancel);
       ro.disconnect();
@@ -219,7 +223,11 @@ function handleGlobalKeys(e: KeyboardEvent): void {
     case 'v': case 'V': store.setTool('select'); break;
     case 'w': case 'W': store.setTool('wire');   break;
     case 'h': case 'H': store.setTool('pan');    break;
-    case 'Delete': case 'Backspace': if (store.interaction.tool !== 'select') store.removeSelected(); break;
+    case 'Delete': case 'Backspace':
+      // While a wire is being drawn, Backspace steps it back.
+      if (store.interaction.wireDraw.active) store.removeLastWireAnchor();
+      else store.removeSelected();
+      break;
     case 'Escape':
       store.cancelWire();
       store.clearSelection();

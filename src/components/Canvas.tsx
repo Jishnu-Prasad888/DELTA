@@ -70,10 +70,6 @@ export function Canvas() {
     addComponent(kind, { x: Math.round(worldX / GRID), y: Math.round(worldY / GRID) });
   }, [addComponent, viewport, rendererRef]);
 
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button === 1) e.preventDefault();
-  }, []);
-
   const cursorClass =
     tool === 'pan'  ? 'cursor-grab active:cursor-grabbing' :
     tool === 'wire' ? (wireActive ? 'cursor-crosshair' : 'cursor-cell') :
@@ -90,7 +86,6 @@ export function Canvas() {
       <canvas
         ref={canvasRef}
         className="absolute inset-0"
-        onMouseDown={onMouseDown}
       />
 
       {selectedIo && (
