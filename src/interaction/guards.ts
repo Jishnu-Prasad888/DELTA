@@ -1,31 +1,28 @@
 // Browser mouse behaviour that would interrupt work on a circuit.
 
-/** Where a middle click means something: paste on Linux, column select in code. */
-function takesText(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return !!el?.closest?.('input, textarea, [contenteditable="true"], .monaco-editor');
-}
-
 const holdsFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
 
 export function installMouseGuards(): () => void {
-  // Where the middle button went down, if not on text.
-  let middleFromOutsideText = false;
+  // The middle button only pans: no autoscroll and, on Linux, no pasting of
+  // whatever text happens to be highlighted, text boxes included.
+  let middleReleased = -Infinity;
 
   const onMouseDown = (e: MouseEvent) => {
-    if (e.button === 1) {
-      middleFromOutsideText = !takesText(e.target);
-      if (middleFromOutsideText) e.preventDefault(); // no autoscroll
-    }
-    if (e.button === 3 || e.button === 4) e.preventDefault(); // no back/forward
+    if (e.button === 1 || e.button === 3 || e.button === 4) e.preventDefault(); // nor back/forward
   };
   const onMouseUp = (e: MouseEvent) => {
-    // A middle drag that ends over a text box must not paste into it.
-    if (e.button === 1 && middleFromOutsideText) e.preventDefault();
-    if (e.button === 3 || e.button === 4) e.preventDefault();
+    if (e.button === 1) middleReleased = e.timeStamp;
+    if (e.button === 1 || e.button === 3 || e.button === 4) e.preventDefault();
   };
   const onAuxClick = (e: MouseEvent) => {
-    if (e.button === 1 && !takesText(e.target)) e.preventDefault();
+    if (e.button === 1) e.preventDefault();
+  };
+  // Some browsers paste through a paste event whatever the mouse events say.
+  const onPaste = (e: ClipboardEvent) => {
+    if (e.timeStamp - middleReleased < 100) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   };
   // Dropping a file anywhere would otherwise replace the app with that file.
   const onDrag = (e: DragEvent) => {
@@ -35,12 +32,14 @@ export function installMouseGuards(): () => void {
   window.addEventListener('mousedown', onMouseDown, true);
   window.addEventListener('mouseup', onMouseUp, true);
   window.addEventListener('auxclick', onAuxClick, true);
+  window.addEventListener('paste', onPaste, true);
   window.addEventListener('dragover', onDrag);
   window.addEventListener('drop', onDrag);
   return () => {
     window.removeEventListener('mousedown', onMouseDown, true);
     window.removeEventListener('mouseup', onMouseUp, true);
     window.removeEventListener('auxclick', onAuxClick, true);
+    window.removeEventListener('paste', onPaste, true);
     window.removeEventListener('dragover', onDrag);
     window.removeEventListener('drop', onDrag);
   };
