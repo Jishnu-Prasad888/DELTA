@@ -2,8 +2,8 @@
 // controls in the middle, panels and account on the right. It never wraps;
 // labels drop away as the window narrows.
 
-import React, { useState } from 'react';
-import { Check, CircleUser, Ellipsis, PanelLeft, Redo2, Undo2 } from 'lucide-react';
+import React, { lazy, Suspense, useState } from 'react';
+import { Check, CircleUser, Ellipsis, PanelLeft, Redo2, Undo2, Waypoints } from 'lucide-react';
 import { useStore } from '../store';
 import { useUiStore } from '../store/uiStore';
 import { useSimStore } from '../store/simStore';
@@ -21,6 +21,9 @@ import { ShortcutsModal } from './ShortcutsModal';
 import { SimControls } from './SimToolbar';
 import type { PanelMode, PanelTab } from './TimingDiagram';
 
+// Optional, so it is only downloaded when first opened.
+const VisualizeView = lazy(() => import('../visualize/VisualizeView').then((m) => ({ default: m.VisualizeView })));
+
 interface Props {
   panelMode: PanelMode;
   setPanelMode: (m: PanelMode) => void;
@@ -32,6 +35,7 @@ export function TopBar(props: Props) {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAddComponent, setShowAddComponent] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [showVisualize, setShowVisualize] = useState(false);
   const user = useAccountStore((s) => s.user);
   const { dockOpen, dockTab, libraryOpen, set } = useUiStore();
   const canUndo = useStore((s) => s.canUndo);
@@ -42,7 +46,7 @@ export function TopBar(props: Props) {
   const menus = {
     file: (close: () => void) => <FileItems close={close} onNewComponent={() => setShowAddComponent(true)} />,
     edit: (close: () => void) => <EditItems close={close} />,
-    view: (close: () => void) => <ViewItems close={close} onShortcuts={() => setShowShortcuts(true)} />,
+    view: (close: () => void) => <ViewItems close={close} onShortcuts={() => setShowShortcuts(true)} onVisualize={() => setShowVisualize(true)} />,
   };
 
   return (
@@ -86,6 +90,9 @@ export function TopBar(props: Props) {
       </div>
 
       <div className="flex items-center sm:gap-1 shrink-0">
+        <button className="btn hidden lg:inline-flex" title="Visualize: watch signals travel" aria-label="Visualize" onClick={() => setShowVisualize(true)}>
+          <Waypoints size={16} /><span className="hidden 2xl:inline">Visualize</span>
+        </button>
         {DOCK_TABS.map((t) => {
           const active = dockOpen && dockTab === t.id;
           return (
@@ -104,6 +111,11 @@ export function TopBar(props: Props) {
       {showAccount && <AccountDialog onClose={() => setShowAccount(false)} />}
       {showAddComponent && <AddComponentModal onClose={() => setShowAddComponent(false)} />}
       {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
+      {showVisualize && (
+        <Suspense fallback={null}>
+          <VisualizeView onClose={() => setShowVisualize(false)} />
+        </Suspense>
+      )}
     </header>
   );
 }
@@ -179,11 +191,13 @@ function EditItems({ close }: { close: () => void }) {
   );
 }
 
-function ViewItems({ close, onShortcuts }: { close: () => void; onShortcuts: () => void }) {
+function ViewItems({ close, onShortcuts, onVisualize }: { close: () => void; onShortcuts: () => void; onVisualize: () => void }) {
   const theme = useStore((s) => s.theme);
   const { libraryOpen, librarySide, set } = useUiStore();
   return (
     <>
+      <Item label="Visualize signal flow" onClick={() => { close(); onVisualize(); }} />
+      <hr className="menu-sep" />
       <Item label="Parts library" checked={libraryOpen} onClick={() => set({ libraryOpen: !libraryOpen })} />
       <Item label="Library on the right" checked={librarySide === 'right'} onClick={() => set({ librarySide: librarySide === 'right' ? 'left' : 'right' })} />
       <Item label="Dark theme" checked={theme === 'dark'} onClick={() => useStore.getState().setTheme(theme === 'dark' ? 'light' : 'dark')} />
