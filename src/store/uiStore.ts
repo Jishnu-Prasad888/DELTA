@@ -1,9 +1,9 @@
-// State of the tutor/analyze side panel.
+// State of the right-hand dock (code, tutor, analyze).
 
 import { create } from 'zustand';
 import type { PanelTab } from '../components/TimingDiagram';
 
-export type DockTab = 'tutor' | 'analyze';
+export type DockTab = 'code' | 'tutor' | 'analyze';
 
 interface UiStore {
   dockOpen: boolean;

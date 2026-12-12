@@ -2,11 +2,9 @@
 // accounts. Everything here sits on top of the existing toolbar and canvas.
 
 import React, { useState } from 'react';
-import { Check, ChevronDown, CircleUser, FilePlus2, GraduationCap, Pencil, Plus, Table2, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, CircleUser, FilePlus2, GraduationCap, Pencil, Plus, Table2, Trash2 } from 'lucide-react';
 import { Menu } from './Menu';
 import { AccountDialog } from './AccountDialog';
-import { TutorPanel } from './TutorPanel';
-import { AnalyzePanel } from './AnalyzePanel';
 import { useStore } from '../../store';
 import { useUiStore, type DockTab } from '../../store/uiStore';
 import { useProjectStore } from '../../store/projectStore';
@@ -49,27 +47,6 @@ export function FeatureButtons() {
       </button>
       {account && <AccountDialog onClose={() => setAccount(false)} />}
     </div>
-  );
-}
-
-/** Takes the code editor's column while it is open. */
-export function FeaturePanel() {
-  const { dockOpen, dockTab, set } = useUiStore();
-  if (!dockOpen) return null;
-  return (
-    <aside aria-label="Tutor and analysis" className="clay-panel h-full flex flex-col overflow-hidden">
-      <div className="flex items-center gap-1.5 p-2 border-b border-[var(--border)] shrink-0">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={dockTab === t.id} className={`btn flex-1 ${dockTab === t.id ? 'btn-active' : ''}`} onClick={() => set({ dockTab: t.id })}>
-            {t.label}
-          </button>
-        ))}
-        <button className="btn btn-icon" title="Close panel" onClick={() => set({ dockOpen: false })}><X size={15} /></button>
-      </div>
-      <div className="flex-1 min-h-0 text-[13px]">
-        {dockTab === 'tutor' ? <TutorPanel /> : <AnalyzePanel />}
-      </div>
-    </aside>
   );
 }
 

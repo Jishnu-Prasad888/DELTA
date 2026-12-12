@@ -541,9 +541,11 @@ interface CodeEditorModalProps {
   onToggleCollapse?: () => void;
   onMinWidthChange?: (width: number) => void;
   onRequestSplit?: () => void;
+  /** Inside the dock, which already has a title and a close button. */
+  embedded?: boolean;
 }
 
-export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = false, onToggleCollapse, onMinWidthChange }: CodeEditorModalProps) {
+export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = false, onToggleCollapse, onMinWidthChange, embedded = false }: CodeEditorModalProps) {
   const graph = useStore((s) => s.graph);
   const loadGraph = useStore((s) => s.loadGraph);
 
@@ -1009,12 +1011,14 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
       >
           {/* Left: title + unsaved dot */}
           <div className="flex items-center gap-2 min-w-0 shrink-0">
-            <span
-              className="font-mono text-xs font-semibold tracking-wide truncate"
-              style={s.text}
-            >
-              Circuit Editor
-            </span>
+            {!embedded && (
+              <span
+                className="font-mono text-xs font-semibold tracking-wide truncate"
+                style={s.text}
+              >
+                Circuit Editor
+              </span>
+            )}
             {hasUserEdits && (
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -1174,14 +1178,16 @@ export function CodeEditorModal({ isOpen, onClose, mode = "split", collapsed = f
               <SaveIcon />
               <span className="hidden sm:inline">{saveLabel}</span>
             </button>
-            <button
-              onClick={handleClose}
-              title="Close"
-              className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
-              style={s.btnSecondary}
-            >
-              <CloseIcon />
-            </button>
+            {!embedded && (
+              <button
+                onClick={handleClose}
+                title="Close"
+                className="flex items-center justify-center w-7 h-7 rounded transition-opacity hover:opacity-70 active:opacity-50 shrink-0"
+                style={s.btnSecondary}
+              >
+                <CloseIcon />
+              </button>
+            )}
           </div>
         </div>
 
