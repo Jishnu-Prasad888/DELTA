@@ -47,7 +47,7 @@ export function ProjectMenu() {
       title={`Circuits: ${name} (${status})`}
       width={280}
       className={`btn btn-outline ${saveState === 'error' ? 'text-[var(--danger)]' : ''}`}
-      label={<><span className="truncate max-w-[110px]">{name}</span><ChevronDown size={14} className="shrink-0" /></>}
+      label={<><span className="truncate max-w-[56px] sm:max-w-[110px]">{name}</span><ChevronDown size={14} className="shrink-0" /></>}
     >
       {(close) => (
         <>

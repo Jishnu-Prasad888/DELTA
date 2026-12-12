@@ -31,7 +31,7 @@ export function fitViewport(graph: CircuitGraph, width: number, height: number):
   const w = Math.max(...xs) * GRID - left;
   const h = Math.max(...ys) * GRID - top;
   const pad = padFor(height);
-  const scale = Math.max(0.35, Math.min(1.5, (width - pad * 2) / w, (height - pad * 2 - TOOLBAR) / h));
+  const scale = Math.max(0.2, Math.min(1.5, (width - pad * 2) / w, (height - pad * 2 - TOOLBAR) / h));
   return {
     scale,
     x: (width - w * scale) / 2 - left * scale,

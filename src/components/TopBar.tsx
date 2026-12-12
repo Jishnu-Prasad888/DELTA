@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { Check, CircleUser, Ellipsis, PanelLeft, Redo2, Undo2 } from 'lucide-react';
 import { useStore } from '../store';
 import { useUiStore } from '../store/uiStore';
+import { useSimStore } from '../store/simStore';
 import { useProjectStore } from '../store/projectStore';
 import { useAccountStore } from '../store/accountStore';
 import { serializeGraph, deserializeGraph } from '../model/serialization';
@@ -45,13 +46,13 @@ export function TopBar(props: Props) {
   };
 
   return (
-    <header className="clay-panel relative z-50 flex items-center gap-2 mx-3 mt-3 mb-3 h-14 shrink-0 px-2">
+    <header className="clay-panel relative z-50 flex items-center gap-1 sm:gap-2 mx-2 sm:mx-3 mt-2 sm:mt-3 mb-2 sm:mb-3 h-14 shrink-0 px-1 sm:px-2">
       <div className="flex items-center gap-1 min-w-0">
         <button className={`btn btn-icon ${libraryOpen ? 'btn-active' : ''}`} title="Parts library" aria-label="Parts library" aria-pressed={libraryOpen} onClick={() => set({ libraryOpen: !libraryOpen })}>
           <PanelLeft size={16} />
         </button>
         <span className="hidden sm:block px-1 text-[15px] font-bold tracking-tight whitespace-nowrap select-none">◈ DELTA</span>
-        <span className="bar-divider" />
+        <span className="bar-divider hidden sm:block" />
         <ProjectMenu />
         <nav className="hidden lg:flex items-center">
           <Menu title="File" label={<>File</>} width={230}>{menus.file}</Menu>
@@ -63,6 +64,12 @@ export function TopBar(props: Props) {
             {(close) => (
               <div className="max-h-[70vh] overflow-y-auto">
                 {menus.file(close)}<hr className="menu-sep" />{menus.edit(close)}<hr className="menu-sep" />{menus.view(close)}
+                <div className="sm:hidden">
+                  <hr className="menu-sep" />
+                  <Item label="Step one tick" onClick={() => { close(); useSimStore.getState().step(); }} />
+                  <Item label="Reset simulation" onClick={() => { close(); useSimStore.getState().reset(); }} />
+                  <Item label={user ? `Account (${user.username})` : 'Sign in'} onClick={() => { close(); setShowAccount(true); }} />
+                </div>
               </div>
             )}
           </Menu>
@@ -78,7 +85,7 @@ export function TopBar(props: Props) {
         <SimControls {...props} />
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center sm:gap-1 shrink-0">
         {DOCK_TABS.map((t) => {
           const active = dockOpen && dockTab === t.id;
           return (
@@ -87,8 +94,8 @@ export function TopBar(props: Props) {
             </button>
           );
         })}
-        <span className="bar-divider" />
-        <button className="btn" title={user ? `Signed in as ${user.username}` : 'Sign in'} aria-label={user ? 'Account' : 'Sign in'} onClick={() => setShowAccount(true)}>
+        <span className="bar-divider hidden sm:block" />
+        <button className="btn hidden sm:inline-flex" title={user ? `Signed in as ${user.username}` : 'Sign in'} aria-label={user ? 'Account' : 'Sign in'} onClick={() => setShowAccount(true)}>
           <CircleUser size={16} />
           <span className="hidden 2xl:inline max-w-[100px] truncate">{user ? user.username : 'Sign in'}</span>
         </button>

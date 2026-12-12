@@ -36,9 +36,11 @@ export function SimControls({ panelMode, setPanelMode, panelTab, setPanelTab }: 
       <button
         onClick={running ? stop : start}
         title={running ? 'Stop simulation' : 'Run simulation'}
-        className={`btn min-w-[72px] ${running ? 'btn-stop' : 'btn-primary'}`}
+        aria-label={running ? 'Stop' : 'Run'}
+        className={`btn w-8 px-0 sm:w-auto sm:min-w-[72px] sm:px-2.5 ${running ? 'btn-stop' : 'btn-primary'}`}
       >
-        {running ? <><Square size={14} /> Stop</> : <><Play size={14} /> Run</>}
+        {running ? <Square size={14} /> : <Play size={14} />}
+        <span className="hidden sm:inline">{running ? 'Stop' : 'Run'}</span>
       </button>
       <button className="btn btn-icon hidden sm:inline-flex" title="Advance one tick" aria-label="Step" disabled={running} onClick={step}>
         <StepForward size={16} />
