@@ -96,8 +96,8 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     renderer.setViewport(vp.x, vp.y, vp.scale);
 
     // ── Pointer events ───────────────────────────────────────────────────────
+    // Not cancelled here: the page-wide guards need the mouse events that follow.
     const onDown  = (e: PointerEvent) => {
-      if (e.button === 1) e.preventDefault(); // no autoscroll
       if (toolMgr.onPointerDown(e)) canvas.setPointerCapture(e.pointerId);
     };
     const clearHover = () => {
