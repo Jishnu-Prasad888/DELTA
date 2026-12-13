@@ -5,6 +5,7 @@ import { repo, newId, type DocMeta } from '../data/repo';
 import { sendAiPrompt, fetchAiProviders, type AiProviderInfo } from '../services/aiProxy';
 import { extractNetlistJson, validateNetlist } from '../services/circuitPrompt';
 import { buildTutorPrompt, type ChatMessage } from '../tutor/prompt';
+import type { Focus } from '../tutor/focus';
 import { useStore } from './index';
 import { useSimStore } from './simStore';
 
@@ -31,7 +32,7 @@ interface ChatStore {
   newChat(): void;
   open(id: string): Promise<void>;
   remove(id: string): Promise<void>;
-  send(text: string): Promise<void>;
+  send(text: string, about?: Focus): Promise<void>;
   /** Ask again for the reply that failed or was cancelled. */
   retry(): Promise<void>;
   cancel(): void;
@@ -72,7 +73,7 @@ export const useChatStore = create<ChatStore>()((set, get) => {
         provider: get().provider === 'auto' ? undefined : get().provider,
         signal: controller.signal,
       };
-      const prompt = buildTutorPrompt(history, question.content, circuitContext());
+      const prompt = buildTutorPrompt(history, question.content, circuitContext(), question.about);
       let result = await sendAiPrompt(prompt, opts);
 
       // A circuit that wouldn't load gets one chance to be corrected.
@@ -166,13 +167,13 @@ export const useChatStore = create<ChatStore>()((set, get) => {
       }
     },
 
-    async send(text) {
+    async send(text, about) {
       const content = text.trim();
       if (!content || get().busyId) return;
       const id = get().currentId ?? newId();
       const messages: ChatMessage[] = [
         ...get().messages,
-        { id: newId(), role: 'user', content, createdAt: Date.now() },
+        { id: newId(), role: 'user', content, createdAt: Date.now(), ...(about ? { about } : {}) },
       ];
       const name = get().conversations.find((c) => c.id === id)?.name ?? title(content);
       set({ currentId: id, messages, busyId: id, error: null });

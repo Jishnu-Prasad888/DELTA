@@ -116,6 +116,7 @@ interface CircuitStore {
   redo:                () => void;
   duplicateSelected:   () => void;
   selectAll:           () => void;
+  selectComponents:    (ids: ComponentId[]) => void;
   /** Moves the selected parts by grid cells; `record` adds an undo step. */
   nudgeSelected:       (dx: number, dy: number, record: boolean) => void;
   setWireColor:        (color: string) => void;
@@ -548,6 +549,13 @@ export const useStore = create<CircuitStore>()(
         set(s => {
           s.selection.selectedComponentIds = new Set(Object.keys(s.graph.components) as ComponentId[]);
           s.selection.selectedWireIds = new Set(Object.keys(s.graph.wires) as WireId[]);
+        });
+      },
+
+      selectComponents: (ids) => {
+        set(s => {
+          s.selection.selectedComponentIds = new Set(ids);
+          s.selection.selectedWireIds = new Set();
         });
       },
 

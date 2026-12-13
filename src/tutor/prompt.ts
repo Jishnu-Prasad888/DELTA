@@ -3,6 +3,7 @@
 
 import { componentCatalog, FORMAT_RULES } from '../services/circuitPrompt.ts';
 import { serializeNetlist } from '../model/netlist.ts';
+import type { Focus } from './focus.ts';
 import { signals, truthTable } from '../analysis/logic.ts';
 import type { CircuitGraph } from '../model/types.ts';
 
@@ -12,6 +13,8 @@ export interface ChatMessage {
   content: string;
   createdAt: number;
   provider?: string;
+  /** The parts this question was asked about. */
+  about?: Focus;
 }
 
 export interface CircuitContext {
@@ -69,7 +72,8 @@ function transcript(history: ChatMessage[]): string {
   const kept: string[] = [];
   let used = 0;
   for (let i = history.length - 1; i >= 0; i--) {
-    const entry = `${history[i].role === 'user' ? 'Learner' : 'Tutor'}: ${history[i].content}`;
+    const about = history[i].about ? ` (about ${history[i].about!.names.join(', ')})` : '';
+    const entry = `${history[i].role === 'user' ? 'Learner' : 'Tutor'}${about}: ${history[i].content}`;
     used += entry.length;
     if (used > HISTORY_CHARS) break;
     kept.unshift(entry);
@@ -77,7 +81,7 @@ function transcript(history: ChatMessage[]): string {
   return kept.join('\n\n');
 }
 
-export function buildTutorPrompt(history: ChatMessage[], question: string, circuit: CircuitContext): string {
+export function buildTutorPrompt(history: ChatMessage[], question: string, circuit: CircuitContext, about?: Focus): string {
   const earlier = transcript(history);
   return `You are the tutor inside DELTA, a digital logic simulator used by self-learners and hobbyists.
 
@@ -89,7 +93,8 @@ How to answer:
 - Do not use any tools or read any files. Answer from this message alone.
 
 Building or changing circuits:
-- Only when they ask you to build or change something, include the COMPLETE circuit as one \`\`\`json code block in the netlist format below, and say briefly what it does. They choose whether to put it on the canvas.
+- Only when they ask you to build or change something, include one \`\`\`json code block in the netlist format below, and say briefly what it does. They choose whether to put it on the canvas.
+- Add a "mode" field to that JSON. Use "add" for a new, separate circuit: include only its own parts, and it is placed beside what is on the canvas. Use "edit" to change what is already there: include the COMPLETE canvas as it should be afterwards, keeping the labels of every part you did not change.
 - Never include JSON otherwise.
 
 ${FORMAT_RULES}
@@ -100,6 +105,7 @@ ${componentCatalog()}
 === Circuit on the canvas right now ===
 ${describeCircuit(circuit)}
 ${earlier ? `\n=== Conversation so far ===\n${earlier}\n` : ''}
+${about ? `\n=== The learner is asking about these ===\n\"This\" and \"these\" mean:\n${about.text}\n` : ''}
 === The learner now says ===
 ${question.trim()}`;
 }

@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import type { PanelTab } from '../components/TimingDiagram';
+import type { ComponentId, WireId } from '../model/types';
 
 export type DockTab = 'code' | 'tutor' | 'analyze';
 
@@ -15,6 +16,8 @@ interface UiStore {
   librarySide: 'left' | 'right';
   /** Text waiting to be put in the tutor's input box. */
   draft: string;
+  /** Canvas items the next tutor message is about. */
+  focus: { parts: ComponentId[]; wires: WireId[] } | null;
   /** Where the canvas's right-click menu is open, in window pixels. */
   contextMenu: { x: number; y: number } | null;
   set(patch: Partial<Omit<UiStore, 'set' | 'askTutor'>>): void;
@@ -28,6 +31,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   signalsTab: 'timing',
   draft: '',
   contextMenu: null,
+  focus: null,
   libraryOpen: window.innerWidth >= 900,
   librarySide: 'left',
   set: (patch) => set(patch),
