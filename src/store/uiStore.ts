@@ -15,6 +15,8 @@ interface UiStore {
   librarySide: 'left' | 'right';
   /** Text waiting to be put in the tutor's input box. */
   draft: string;
+  /** Where the canvas's right-click menu is open, in window pixels. */
+  contextMenu: { x: number; y: number } | null;
   set(patch: Partial<Omit<UiStore, 'set' | 'askTutor'>>): void;
   askTutor(draft: string): void;
 }
@@ -25,6 +27,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   signalsOpen: false,
   signalsTab: 'timing',
   draft: '',
+  contextMenu: null,
   libraryOpen: window.innerWidth >= 900,
   librarySide: 'left',
   set: (patch) => set(patch),

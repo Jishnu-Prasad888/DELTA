@@ -6,6 +6,8 @@ import { GRID } from '../renderer/Renderer';
 import { pointToSegmentDist } from '../wire/routing';
 import { layoutWires } from '../wire/layout';
 import { toggleInput } from '../store/inputs';
+import { useUiStore } from '../store/uiStore';
+import { boundsOf } from '../model/group';
 import { Gesture } from './gesture.ts';
 
 type Store = ReturnType<typeof useStore.getState>;
@@ -104,39 +106,83 @@ interface Press {
   y: number;
   offset: Vec2;
   from: Vec2;
-  shift: boolean;
+  /** Shift, Ctrl or Cmd: add to or take from the selection. */
+  additive: boolean;
   wasSelected: boolean;
+  /** Pressed inside the group's frame, not on a part. */
+  onFrame?: boolean;
 }
+
+const additive = (e: PointerEvent) => e.shiftKey || e.ctrlKey || e.metaKey;
 
 export class SelectTool extends Tool {
   private press: Press | null = null;
   private dragging = false;
   private box: { start: Vec2; additive: boolean } | null = null;
 
+  /** True inside the frame drawn around several selected parts. */
+  private insideGroup(worldX: number, worldY: number): boolean {
+    const { graph, selection } = this.getStore();
+    if (selection.selectedComponentIds.size < 2) return false;
+    const b = boundsOf(graph, selection.selectedComponentIds);
+    if (!b) return false;
+    const pad = GRID / 2;
+    return worldX >= b.left * GRID - pad && worldX <= b.right * GRID + pad
+      && worldY >= b.top * GRID - pad && worldY <= b.bottom * GRID + pad;
+  }
+
+  private pressOn(e: PointerEvent, id: ComponentId, wasSelected: boolean, onFrame = false): void {
+    const grid = this.gridPoint(e);
+    const from = this.getStore().graph.components[id].position;
+    this.press = {
+      id, x: e.clientX, y: e.clientY, from, wasSelected, onFrame, additive: additive(e),
+      offset: { x: grid.x - from.x, y: grid.y - from.y },
+    };
+  }
+
   onPointerDown(e: PointerEvent): void {
     const world = this.canvasPoint(e);
     const grid  = this.gridPoint(e);
     const store = this.getStore();
+    const adding = additive(e);
 
     const id = this.hitTestComponent(world.x, world.y);
     if (id) {
       const wasSelected = store.selection.selectedComponentIds.has(id);
       // Deselecting waits for the release, so a selected group can be dragged.
-      if (!wasSelected) store.selectComponent(id, e.shiftKey);
-      const from = store.graph.components[id].position;
-      this.press = {
-        id, x: e.clientX, y: e.clientY, from, wasSelected, shift: e.shiftKey,
-        offset: { x: grid.x - from.x, y: grid.y - from.y },
-      };
+      if (!wasSelected) store.selectComponent(id, adding);
+      this.pressOn(e, id, wasSelected);
       return;
     }
 
     const wireId = this.hitTestWire(world.x, world.y);
-    if (wireId) { store.selectWire(wireId, e.shiftKey); return; }
+    if (wireId) { store.selectWire(wireId, adding); return; }
 
-    if (!e.shiftKey) store.clearSelection();
-    this.box = { start: grid, additive: e.shiftKey };
+    // The space between the parts of a group drags the whole group.
+    if (!adding && this.insideGroup(world.x, world.y)) {
+      this.pressOn(e, [...store.selection.selectedComponentIds][0], true, true);
+      return;
+    }
+
+    if (!adding) store.clearSelection();
+    this.box = { start: grid, additive: adding };
     store.setSelectionBox({ start: grid, end: grid });
+  }
+
+  /** A right press picks what is under it, then offers what can be done. */
+  openMenu(e: PointerEvent): void {
+    const world = this.canvasPoint(e);
+    const store = this.getStore();
+    const id = this.hitTestComponent(world.x, world.y);
+    const wireId = id ? null : this.hitTestWire(world.x, world.y);
+    if (id) {
+      if (!store.selection.selectedComponentIds.has(id)) store.selectComponent(id);
+    } else if (wireId) {
+      if (!store.selection.selectedWireIds.has(wireId)) store.selectWire(wireId);
+    } else if (!this.insideGroup(world.x, world.y)) {
+      store.clearSelection();
+    }
+    useUiStore.getState().set({ contextMenu: { x: e.clientX, y: e.clientY } });
   }
 
   onPointerMove(e: PointerEvent): void {
@@ -179,9 +225,11 @@ export class SelectTool extends Tool {
       // Dragging a part back where it started is not an edit.
       if (at && (at.x !== press.from.x || at.y !== press.from.y)) store.commitDrag();
       else store.endDrag();
+    } else if (press?.onFrame) {
+      store.clearSelection();
     } else if (press) {
-      if (press.wasSelected) store.selectComponent(press.id, press.shift);
-      if (!press.shift && store.graph.components[press.id]?.kind === 'INPUT') toggleInput(press.id);
+      if (press.wasSelected) store.selectComponent(press.id, press.additive);
+      if (!press.additive && store.graph.components[press.id]?.kind === 'INPUT') toggleInput(press.id);
     }
     if (this.box) store.applySelectionBox(this.box.additive);
     this.reset();
@@ -320,7 +368,9 @@ export class ToolManager {
     const { tool, wireDraw } = this.getStore().interaction;
 
     if (e.button === 2) {
+      // Mid-wire the right button only cancels.
       if (wireDraw.active) this.getStore().cancelWire();
+      else this.select.openMenu(e);
       return false;
     }
     if (e.button !== 0 && e.button !== 1) return false;

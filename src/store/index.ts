@@ -16,6 +16,7 @@ import {
   addComponent, removeComponent, connectPins,
   addWireToNet, renameIoComponent as renameIoComponentOp, splitWire as splitWireOp,
 } from '../model/graph';
+import { partsInBox, translateParts } from '../model/group';
 import { preloadCompositeComponents } from '../model/library';
 import { genNetId, genComponentId, genPinId, genWireId } from '../model/ids';
 
@@ -61,7 +62,7 @@ interface InteractionState {
   /** Position before drag started – used for undo */
   dragStartPos:      Vec2 | null;
   dragSelection:     ComponentId[];
-  dragStartPositions: Record<string, Vec2>;
+  dragStartGraph:    CircuitGraph | null;
   selectionBox:      { start: Vec2; end: Vec2 } | null;
   viewport:          { x: number; y: number; scale: number };
 }
@@ -134,7 +135,7 @@ const defaultInteraction = (): InteractionState => ({
   dragOffset: { x: 0, y: 0 },
   dragStartPos: null,
   dragSelection: [],
-  dragStartPositions: {},
+  dragStartGraph: null,
   selectionBox: null,
   viewport: { x: 80, y: 80, scale: 1 },
 });
@@ -484,18 +485,8 @@ export const useStore = create<CircuitStore>()(
         set(s => {
           const box = s.interaction.selectionBox;
           if (!box) return;
-          const minX = Math.min(box.start.x, box.end.x);
-          const maxX = Math.max(box.start.x, box.end.x);
-          const minY = Math.min(box.start.y, box.end.y);
-          const maxY = Math.max(box.start.y, box.end.y);
           const selected = new Set<ComponentId>(additive ? s.selection.selectedComponentIds : []);
-          for (const id in s.graph.components) {
-            const comp = s.graph.components[id as ComponentId];
-            if (comp.position.x >= minX && comp.position.x <= maxX &&
-                comp.position.y >= minY && comp.position.y <= maxY) {
-              selected.add(id as ComponentId);
-            }
-          }
+          for (const id of partsInBox(s.graph, box.start, box.end)) selected.add(id);
           s.selection.selectedComponentIds = selected;
           s.interaction.selectionBox = null;
         });
@@ -514,78 +505,33 @@ export const useStore = create<CircuitStore>()(
 
       // ── Drag with undo ──────────────────────────────────────────────────────
       startDrag: (id, offset) => {
-        const startPos = get().graph.components[id]?.position ?? null;
+        const graph = get().graph;
         set(s => {
-          const selection = s.selection.selectedComponentIds.size > 0
-            ? Array.from(s.selection.selectedComponentIds)
-            : [id];
-
-          const startPositions: Record<string, Vec2> = {};
-          selection.forEach(cid => {
-            const pos = s.graph.components[cid]?.position;
-            if (pos) startPositions[cid] = { ...pos };
-          });
-
+          const selected = s.selection.selectedComponentIds;
           s.interaction.dragComponentId = id;
           s.interaction.dragOffset = offset;
-          s.interaction.dragStartPos = startPos;
-          s.interaction.dragSelection = selection as ComponentId[];
-          s.interaction.dragStartPositions = startPositions;
+          s.interaction.dragStartPos = graph.components[id]?.position ?? null;
+          s.interaction.dragSelection = selected.has(id) ? Array.from(selected) : [id];
+          s.interaction.dragStartGraph = graph;
         });
       },
 
       updateDrag: (pos) => {
-        set(s => {
-          const primaryId = s.interaction.dragComponentId;
-          const startPrimary = s.interaction.dragStartPos;
-          if (!primaryId || !startPrimary) return;
-          const delta = { x: pos.x - startPrimary.x, y: pos.y - startPrimary.y };
-
-          const updatedComponents: Record<ComponentId, Component> = {
-            ...(s.graph.components as Record<ComponentId, Component>),
-          };
-          const targets = s.interaction.dragSelection.length > 0 ? s.interaction.dragSelection : [primaryId];
-          targets.forEach(cid => {
-            const start = s.interaction.dragStartPositions[cid];
-            const comp = s.graph.components[cid];
-            if (!start || !comp) return;
-            updatedComponents[cid] = { ...comp, position: { x: start.x + delta.x, y: start.y + delta.y } } as any;
-          });
-
-          s.graph = { ...s.graph, components: updatedComponents };
-        });
+        const { dragStartPos, dragStartGraph, dragSelection } = get().interaction;
+        if (!dragStartPos || !dragStartGraph) return;
+        const delta = { x: pos.x - dragStartPos.x, y: pos.y - dragStartPos.y };
+        set(s => { s.graph = translateParts(dragStartGraph, dragSelection, delta); });
       },
 
       commitDrag: () => {
-        const { dragComponentId, dragStartPos, dragSelection, dragStartPositions } = get().interaction;
-        if (!dragComponentId || !dragStartPos) { get().endDrag(); return; }
-
-        const current = get().graph;
-          const preComponents: Record<ComponentId, Component> = {
-            ...(current.components as Record<ComponentId, Component>),
-          };
-        const targets = dragSelection.length > 0 ? dragSelection : [dragComponentId];
-        targets.forEach(cid => {
-          const start = dragStartPositions[cid];
-          const comp = preComponents[cid];
-          if (start && comp) {
-            preComponents[cid] = { ...comp, position: start } as any;
-          }
-        });
-
-        const preGraph: CircuitGraph = { ...current, components: preComponents };
-        set(s => {
-          pushHistory(s, preGraph);
-          s.interaction.dragComponentId = null;
-          s.interaction.dragStartPos = null;
-          s.interaction.dragSelection = [];
-          s.interaction.dragStartPositions = {};
-        });
+        const { dragStartGraph } = get().interaction;
+        if (dragStartGraph) set(s => { pushHistory(s, dragStartGraph); });
+        get().endDrag();
       },
 
       cancelDrag: () => {
-        const { dragStartPos } = get().interaction;
-        if (dragStartPos) get().updateDrag(dragStartPos);
+        const { dragStartGraph } = get().interaction;
+        if (dragStartGraph) set(s => { s.graph = dragStartGraph; });
         get().endDrag();
       },
 
@@ -594,7 +540,7 @@ export const useStore = create<CircuitStore>()(
           s.interaction.dragComponentId = null;
           s.interaction.dragStartPos = null;
           s.interaction.dragSelection = [];
-          s.interaction.dragStartPositions = {};
+          s.interaction.dragStartGraph = null;
         });
       },
 
@@ -609,16 +555,9 @@ export const useStore = create<CircuitStore>()(
         const prev = get().graph;
         const ids = get().selection.selectedComponentIds;
         if (ids.size === 0) return;
-        const components: Record<ComponentId, Component> = {
-          ...(prev.components as Record<ComponentId, Component>),
-        };
-        ids.forEach(id => {
-          const comp = components[id];
-          if (comp) components[id] = { ...comp, position: { x: comp.position.x + dx, y: comp.position.y + dy } } as Component;
-        });
         set(s => {
           if (record) pushHistory(s, prev);
-          s.graph = { ...prev, components };
+          s.graph = translateParts(prev, ids, { x: dx, y: dy });
         });
       },
 
