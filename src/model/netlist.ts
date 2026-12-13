@@ -95,14 +95,16 @@ const START_Y  = 2;
  * are preserved.
  */
 export function serializeNetlist(graph: CircuitGraph, name?: string): string {
-  const components: SimpleComponent[] = graph.componentOrder.map(cid => {
+  // Junctions only shape the drawing; a netlist connects pins directly.
+  const parts = graph.componentOrder.filter(cid => graph.components[cid].kind !== 'JUNCTION');
+  const components: SimpleComponent[] = parts.map(cid => {
     const comp = graph.components[cid];
     return { kind: comp.kind, label: comp.label ?? comp.kind };
   });
 
   // Build a map from pinId → "label.pinName" for quick lookup
   const pinRef = new Map<PinId, string>();
-  for (const cid of graph.componentOrder) {
+  for (const cid of parts) {
     const comp = graph.components[cid];
     const label = comp.label ?? comp.kind;
     for (const pid of comp.pinIds) {
@@ -116,7 +118,7 @@ export function serializeNetlist(graph: CircuitGraph, name?: string): string {
   const connections: SimpleConnection[] = [];
   const seen = new Set<NetId>();
 
-  for (const cid of graph.componentOrder) {
+  for (const cid of parts) {
     const comp = graph.components[cid];
     for (const pid of comp.pinIds) {
       const pin = graph.pins[pid];
@@ -131,7 +133,7 @@ export function serializeNetlist(graph: CircuitGraph, name?: string): string {
 
       // Find the "output" end (direction === 'output') to put it first
       const outputRefs  = net.pinIds
-        .filter(p => graph.pins[p]?.direction === 'output')
+        .filter(p => graph.pins[p]?.direction === 'output' && pinRef.has(p))
         .map(p => pinRef.get(p)).filter(Boolean) as string[];
       const inputRefs   = net.pinIds
         .filter(p => graph.pins[p]?.direction === 'input')
