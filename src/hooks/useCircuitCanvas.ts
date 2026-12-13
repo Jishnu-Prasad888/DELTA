@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { CircuitRenderer } from '../renderer/Renderer';
-import { ToolManager, handleWheel } from '../interaction/tools';
+import { ToolManager } from '../interaction/tools';
+import { wheelView } from '../interaction/wheel';
+import { installCanvasKeyboard } from '../interaction/keyboard';
 import { useStore } from '../store';
+import { frameViewport, isFramed } from '../interaction/viewport';
 // ↓ Only change: point at the WASM-backed store.
 import { useSimStore } from '../store/simStore';
 
@@ -20,7 +23,8 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     renderer.resize();
     renderer.markAllDirty();
 
-    const toolMgr = new ToolManager(renderer, () => useStore.getState());
+    const toolMgr = new ToolManager(renderer, () => useStore.getState(), canvas);
+    canvas.style.touchAction = 'none'; // the gestures are handled here, not by scrolling
     toolMgrRef.current = toolMgr;
 
     // ── Subscribe to store → push to renderer ────────────────────────────────
@@ -63,7 +67,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       }
 
       if (state.interaction.tool !== prev.interaction.tool) {
-        toolMgr.setTool(state.interaction.tool);
+        toolMgr.cancel();
       }
 
       if (state.wireColor !== prev.wireColor) {
@@ -92,10 +96,9 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     renderer.setViewport(vp.x, vp.y, vp.scale);
 
     // ── Pointer events ───────────────────────────────────────────────────────
+    // Not cancelled here: the page-wide guards need the mouse events that follow.
     const onDown  = (e: PointerEvent) => {
-      if (e.button === 1) e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
-      toolMgr.onPointerDown(e);
+      if (toolMgr.onPointerDown(e)) canvas.setPointerCapture(e.pointerId);
     };
     const clearHover = () => {
       const store = useStore.getState();
@@ -104,24 +107,22 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     };
 
     const onMove  = (e: PointerEvent) => toolMgr.onPointerMove(e);
-    const onUp    = (e: PointerEvent) => {
-      canvas.releasePointerCapture(e.pointerId);
-      toolMgr.onPointerUp(e);
-    };
-    const onLeave = () => {
-      clearHover();
-      useStore.getState().cancelWire();
-    };
+    const onUp    = (e: PointerEvent) => toolMgr.onPointerUp(e);
+    // Leaving the canvas keeps a half-drawn wire, so the toolbar can be used.
+    const onLeave = clearHover;
+    // The press was taken away (context menu, touch scroll, window switch).
     const onCancel = () => {
+      toolMgr.cancel();
       clearHover();
-      useStore.getState().cancelWire();
     };
-    const onWheel       = (e: WheelEvent)    => handleWheel(e, useStore.getState());
-    const onKey         = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return; // e.g. Backspace in the tutor box must not delete parts
-      toolMgr.onKeyDown(e);
-      handleGlobalKeys(e);
+    // Trackpads and wheel mice often tick while the wheel is being clicked.
+    const onWheel       = (e: WheelEvent)    => {
+      e.preventDefault();
+      if (e.buttons & 4 || toolMgr.middleHeld) return;
+      const { interaction, setViewport } = useStore.getState();
+      setViewport(wheelView(interaction.viewport, e));
     };
+    const removeKeyboard = installCanvasKeyboard(toolMgr, canvas);
     const onAuxClick    = (e: MouseEvent)    => { if (e.button === 1) e.preventDefault(); };
     const onContextMenu = (e: MouseEvent)    => e.preventDefault();
 
@@ -133,7 +134,7 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
     canvas.addEventListener('contextmenu',   onContextMenu);
     canvas.addEventListener('pointerleave',  onLeave);
     canvas.addEventListener('pointercancel', onCancel);
-    window.addEventListener('keydown',       onKey);
+    canvas.addEventListener('lostpointercapture', onCancel);
     window.addEventListener('blur',          onCancel);
 
     const queueResize = () => {
@@ -144,7 +145,16 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       // Skip zero-size events (can fire mid-layout) to avoid clearing canvas
       if (w === 0 || h === 0) return;
       if (w === lastSize.current.w && h === lastSize.current.h) return;
+      const last = lastSize.current;
       lastSize.current = { w, h };
+      // Opening a panel refits an untouched view; one the person has panned or
+      // zoomed just keeps its middle where it was.
+      if (last.w > 0) {
+        const { graph, interaction, setViewport } = useStore.getState();
+        const view = interaction.viewport;
+        const refit = isFramed(view) ? frameViewport(graph, w, h) : null;
+        setViewport(refit ?? { x: view.x + (w - last.w) / 2, y: view.y + (h - last.h) / 2 });
+      }
       if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
       resizeRaf.current = requestAnimationFrame(() => {
         renderer.resize(w, h);
@@ -169,7 +179,8 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
       canvas.removeEventListener('contextmenu',   onContextMenu);
       canvas.removeEventListener('pointerleave',  onLeave);
       canvas.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('keydown',       onKey);
+      canvas.removeEventListener('lostpointercapture', onCancel);
+      removeKeyboard();
       window.removeEventListener('blur',          onCancel);
       ro.disconnect();
       if (resizeRaf.current) cancelAnimationFrame(resizeRaf.current);
@@ -179,40 +190,4 @@ export function useCircuitCanvas(canvasRef: React.RefObject<HTMLCanvasElement>) 
   }, []);
 
   return { rendererRef, toolMgrRef };
-}
-
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return (
-    el instanceof HTMLInputElement ||
-    el instanceof HTMLTextAreaElement ||
-    el instanceof HTMLSelectElement ||
-    !!el?.isContentEditable ||
-    !!el?.closest?.('.monaco-editor')
-  );
-}
-
-function handleGlobalKeys(e: KeyboardEvent): void {
-  const store = useStore.getState();
-
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
-    e.preventDefault(); store.undo(); return;
-  }
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) {
-    e.preventDefault(); store.redo(); return;
-  }
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'd' || e.key === 'D')) {
-    e.preventDefault(); store.duplicateSelected(); return;
-  }
-
-  switch (e.key) {
-    case 'v': case 'V': store.setTool('select'); break;
-    case 'w': case 'W': store.setTool('wire');   break;
-    case 'h': case 'H': store.setTool('pan');    break;
-    case 'Delete': case 'Backspace': if (store.interaction.tool !== 'select') store.removeSelected(); break;
-    case 'Escape':
-      store.cancelWire();
-      store.clearSelection();
-      break;
-  }
 }

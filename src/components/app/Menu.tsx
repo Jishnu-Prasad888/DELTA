@@ -8,10 +8,12 @@ interface Props {
   className?: string;
   align?: 'left' | 'right';
   width?: number;
+  /** Open above the button instead of below it. */
+  up?: boolean;
   children: (close: () => void) => React.ReactNode;
 }
 
-export function Menu({ label, title, className = 'btn', align = 'left', width = 240, children }: Props) {
+export function Menu({ label, title, className = 'btn', align = 'left', width = 240, up = false, children }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -35,7 +37,7 @@ export function Menu({ label, title, className = 'btn', align = 'left', width = 
         {label}
       </button>
       {open && (
-        <div className={`popover absolute top-full mt-1 z-50 p-1 ${align === 'right' ? 'right-0' : 'left-0'}`} style={{ width }}>
+        <div className={`popover absolute ${up ? 'bottom-full mb-2' : 'top-full mt-1'} z-50 p-1 ${align === 'right' ? 'right-0' : 'left-0'}`} style={{ width }}>
           {children(() => setOpen(false))}
         </div>
       )}

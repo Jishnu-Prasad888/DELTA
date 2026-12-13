@@ -1,15 +1,34 @@
-import React, { useMemo, useRef, useCallback, useState } from 'react';
-import { Activity, Pencil } from 'lucide-react';
+import React, { useMemo, useRef, useCallback, useEffect, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { useCircuitCanvas } from '../hooks/useCircuitCanvas';
 import { useStore } from '../store';
-import type { GateKind } from '../model/types';
+import { getComponentDef, type GateKind } from '../model/types';
 import { getIoNameIssues, isIoComponent, type IoComponent, type IoNameIssues } from '../model/graph';
 import { GRID } from '../renderer/Renderer';
+import { frameViewport } from '../interaction/viewport';
+import { CanvasToolbar } from './CanvasToolbar';
 
 export function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { rendererRef } = useCircuitCanvas(canvasRef);
   const addComponent = useStore(s => s.addComponent);
+  const viewEpoch    = useStore(s => s.viewEpoch);
+  const rootRef      = useRef<HTMLDivElement>(null);
+  const size = useCallback(() => ({
+    width:  rootRef.current?.clientWidth ?? 0,
+    height: rootRef.current?.clientHeight ?? 0,
+  }), []);
+
+  // Frame each circuit as it arrives.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const { graph, setViewport } = useStore.getState();
+      const { width, height } = size();
+      const view = width > 0 ? frameViewport(graph, width, height) : null;
+      if (view) setViewport(view);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewEpoch, size]);
   const tool         = useStore(s => s.interaction.tool);
   const viewport     = useStore(s => s.interaction.viewport);
   const wireActive   = useStore(s => s.interaction.wireDraw.active);
@@ -42,7 +61,8 @@ export function Canvas() {
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     const kind = (e.dataTransfer.getData('application/x-logisim-component') || e.dataTransfer.getData('text/plain')) as GateKind;
-    if (!kind) return;
+    // Dragged text or links also arrive here.
+    if (!kind || !getComponentDef(kind)) return;
     const renderer = rendererRef.current;
     if (!renderer) return;
     const rect   = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -51,10 +71,6 @@ export function Canvas() {
     addComponent(kind, { x: Math.round(worldX / GRID), y: Math.round(worldY / GRID) });
   }, [addComponent, viewport, rendererRef]);
 
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button === 1) e.preventDefault();
-  }, []);
-
   const cursorClass =
     tool === 'pan'  ? 'cursor-grab active:cursor-grabbing' :
     tool === 'wire' ? (wireActive ? 'cursor-crosshair' : 'cursor-cell') :
@@ -62,6 +78,7 @@ export function Canvas() {
 
   return (
     <div
+      ref={rootRef}
       className={`relative w-full h-full flex-1 overflow-hidden bg-transparent ${cursorClass}`}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
@@ -70,7 +87,6 @@ export function Canvas() {
       <canvas
         ref={canvasRef}
         className="absolute inset-0"
-        onMouseDown={onMouseDown}
       />
 
       {selectedIo && (
@@ -90,10 +106,18 @@ export function Canvas() {
         </div>
       )}
 
-      {/* One footer for both, so they wrap instead of covering each other. */}
-      <div className="absolute inset-x-3 bottom-3 flex flex-wrap-reverse items-center justify-between gap-2 pointer-events-none">
-        <ToolHint tool={tool} wireActive={wireActive} />
-        <CanvasStats counts={counts} />
+      <p className="absolute top-2 right-3 text-[11px] font-mono text-[var(--muted)] select-none pointer-events-none hidden sm:block">
+        {selectedIds.size > 0 && `${selectedIds.size} selected · `}
+        {counts.components} parts · {counts.wires} wires · {counts.nets} nets
+      </p>
+
+      <div className="absolute inset-x-2 bottom-2 flex flex-col items-center gap-1.5 pointer-events-none">
+        {tool !== 'select' && !wireActive && (
+          <p className="max-w-full truncate rounded-full bg-[var(--panel)] border border-[var(--border)] px-3 py-1 text-[11px] font-mono text-[var(--muted)] select-none">
+            {tool === 'wire' ? 'Click a pin to start a wire' : 'Drag to pan, scroll to zoom'}
+          </p>
+        )}
+        <CanvasToolbar size={size} />
       </div>
     </div>
   );
@@ -169,59 +193,6 @@ function IoNamingAlert({ issues, wireActive }: { issues: IoNameIssues; wireActiv
       {issues.duplicateNames.length > 0 && (
         <div>Duplicate input/output {issues.duplicateNames.length === 1 ? 'name' : 'names'}: {issues.duplicateNames.join(', ')}.</div>
       )}
-    </div>
-  );
-}
-
-function ToolHint({ tool, wireActive }: { tool: string; wireActive: boolean }) {
-  const hints: Record<string, { full: string; short: string }> = {
-    select: {
-      full:  'Click to select · Drag to move · Shift+click for multi-select · Drag canvas to box-select',
-      short: 'Click=select · Drag=move',
-    },
-    wire: wireActive
-      ? {
-          full:  'Click pin/wire to finish · Click empty to add bend · Backspace to remove last bend',
-          short: 'Click=route · Backspace=undo',
-        }
-      : {
-          full:  'Click a pin to start wiring · Right-click or Esc to cancel',
-          short: 'Click pin to wire',
-        },
-    pan: {
-      full:  'Drag to pan · Scroll to zoom · Middle-mouse pans in any mode',
-      short: 'Drag=pan · Scroll=zoom',
-    },
-  };
-
-  const hint = hints[tool];
-  if (!hint) return null;
-
-  return (
-    <div className="px-4 py-2 min-w-0 max-w-full bg-[var(--panel)]/95 backdrop-blur rounded-2xl border border-[var(--border)] text-[11px] font-mono text-[var(--muted)] select-none shadow-[var(--shadow)]">
-      <span className="hidden sm:inline">{hint.full}</span>
-      <span className="sm:hidden">{hint.short}</span>
-    </div>
-  );
-}
-
-function CanvasStats({ counts }: { counts: { components: number; wires: number; nets: number } }) {
-  const items = [
-    { label: 'Components', value: counts.components },
-    { label: 'Wires',      value: counts.wires },
-    { label: 'Nets',       value: counts.nets },
-  ];
-
-  return (
-    <div className="ml-auto flex flex-wrap gap-2 justify-end max-w-full">
-      {items.map(item => (
-        <div
-          key={item.label}
-          className="clay-chip text-[11px] font-semibold text-[var(--muted)] bg-[var(--panel)]/95 backdrop-blur border border-[var(--border)]"
-        >
-          <Activity size={13} /> {item.value} {item.label.toLowerCase()}
-        </div>
-      ))}
     </div>
   );
 }

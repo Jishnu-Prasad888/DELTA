@@ -4,17 +4,25 @@ import { X } from 'lucide-react';
 
 export function ShortcutsModal({ onClose }: { onClose: () => void }) {
   const shortcuts: [string, string][] = [
-    ['Select', 'V'], ['Wire', 'W'], ['Pan', 'H'],
-    ['Delete', 'Del'], ['Cancel', 'Esc'],
+    ['Select, wire, pan tool', 'V  W  H'],
+    ['Pan while held', 'Space or middle button'],
+    ['Zoom', 'Wheel, pinch, + and -'],
+    ['Pan sideways', 'Shift+wheel'],
+    ['Actual size / fit circuit', '0 / F'],
+    ['Add to selection', 'Shift+click or drag'],
+    ['Select all', 'Ctrl/Cmd+A'],
+    ['Move selection', 'Arrows (Shift: 5 cells)'],
     ['Duplicate', 'Ctrl/Cmd+D'],
-    ['Undo', 'Ctrl/Cmd+Z'], ['Redo', 'Ctrl+Shift+Z / Ctrl+Y'],
-    ['Backspace (wire)', '←'],
+    ['Delete', 'Del or Backspace'],
+    ['Undo / redo', 'Ctrl/Cmd+Z / Ctrl+Y'],
+    ['Remove last wire bend', 'Backspace'],
+    ['Cancel wire or drag', 'Esc (wire: right click)'],
   ];
 
   const overlay = (
     <div
       className="fixed inset-0 z-[11000] flex items-center justify-center px-4 py-10 sm:py-12 bg-black/45 backdrop-blur-sm overflow-y-auto"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) onClose(); }}
       role="presentation"
     >
       <div

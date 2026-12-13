@@ -181,12 +181,22 @@ export const BUILTIN_COMPONENT_DEFS: Record<BuiltinGateKind, ComponentDef> = {
 // ─── Custom component registry (mutable, session-local) ──────────────────────
 const _customDefs: Record<string, ComponentDef> = {};
 
+const _customListeners = new Set<() => void>();
+
+/** Calls `listener` whenever a custom component is added or removed. */
+export function onCustomComponentsChanged(listener: () => void): () => void {
+  _customListeners.add(listener);
+  return () => { _customListeners.delete(listener); };
+}
+
 export function registerCustomComponent(def: ComponentDef): void {
   _customDefs[def.kind] = def;
+  _customListeners.forEach(listener => listener());
 }
 
 export function unregisterCustomComponent(kind: string): void {
   delete _customDefs[kind];
+  _customListeners.forEach(listener => listener());
 }
 
 export function getCustomComponentDefs(): Record<string, ComponentDef> {

@@ -95,20 +95,28 @@ interface CircuitStore {
   setHover:            (componentId: ComponentId | null, wireId: WireId | null) => void;
   setHoveredPin:       (pinId: PinId | null) => void;
   setSelectionBox:     (box: { start: Vec2; end: Vec2 } | null) => void;
-  applySelectionBox:   () => void;
+  /** `additive` keeps what was already selected (Shift+drag). */
+  applySelectionBox:   (additive?: boolean) => void;
   setTool:             (tool: ToolMode) => void;
   setViewport:         (vp: Partial<InteractionState['viewport']>) => void;
   startDrag:           (id: ComponentId, offset: Vec2) => void;
   updateDrag:          (pos: Vec2) => void;
   commitDrag:          () => void;
   endDrag:             () => void;
+  /** Puts dragged parts back where they started. */
+  cancelDrag:          () => void;
   loadGraph:           (graph: CircuitGraph, options?: { preserveViewport?: boolean }) => void;
   resetGraph:          () => void;
   /** Switch to a different saved circuit: no undo back into the previous one. */
   openGraph:           (graph: CircuitGraph) => void;
+  /** Bumped when a different circuit lands on the canvas, so it gets framed. */
+  viewEpoch:           number;
   undo:                () => void;
   redo:                () => void;
   duplicateSelected:   () => void;
+  selectAll:           () => void;
+  /** Moves the selected parts by grid cells; `record` adds an undo step. */
+  nudgeSelected:       (dx: number, dy: number, record: boolean) => void;
   setWireColor:        (color: string) => void;
   theme:               'dark' | 'light';
   setTheme:            (theme: 'dark' | 'light') => void;
@@ -161,6 +169,7 @@ export const useStore = create<CircuitStore>()(
       past:    [],
       future:  [],
       canUndo: false,
+      viewEpoch: 0,
       canRedo: false,
       theme:   'light',
 
@@ -471,7 +480,7 @@ export const useStore = create<CircuitStore>()(
         set(s => { s.interaction.selectionBox = box; });
       },
 
-      applySelectionBox: () => {
+      applySelectionBox: (additive = false) => {
         set(s => {
           const box = s.interaction.selectionBox;
           if (!box) return;
@@ -479,7 +488,7 @@ export const useStore = create<CircuitStore>()(
           const maxX = Math.max(box.start.x, box.end.x);
           const minY = Math.min(box.start.y, box.end.y);
           const maxY = Math.max(box.start.y, box.end.y);
-          const selected = new Set<ComponentId>();
+          const selected = new Set<ComponentId>(additive ? s.selection.selectedComponentIds : []);
           for (const id in s.graph.components) {
             const comp = s.graph.components[id as ComponentId];
             if (comp.position.x >= minX && comp.position.x <= maxX &&
@@ -574,12 +583,42 @@ export const useStore = create<CircuitStore>()(
         });
       },
 
+      cancelDrag: () => {
+        const { dragStartPos } = get().interaction;
+        if (dragStartPos) get().updateDrag(dragStartPos);
+        get().endDrag();
+      },
+
       endDrag: () => {
         set(s => {
           s.interaction.dragComponentId = null;
           s.interaction.dragStartPos = null;
           s.interaction.dragSelection = [];
           s.interaction.dragStartPositions = {};
+        });
+      },
+
+      selectAll: () => {
+        set(s => {
+          s.selection.selectedComponentIds = new Set(Object.keys(s.graph.components) as ComponentId[]);
+          s.selection.selectedWireIds = new Set(Object.keys(s.graph.wires) as WireId[]);
+        });
+      },
+
+      nudgeSelected: (dx, dy, record) => {
+        const prev = get().graph;
+        const ids = get().selection.selectedComponentIds;
+        if (ids.size === 0) return;
+        const components: Record<ComponentId, Component> = {
+          ...(prev.components as Record<ComponentId, Component>),
+        };
+        ids.forEach(id => {
+          const comp = components[id];
+          if (comp) components[id] = { ...comp, position: { x: comp.position.x + dx, y: comp.position.y + dy } } as Component;
+        });
+        set(s => {
+          if (record) pushHistory(s, prev);
+          s.graph = { ...prev, components };
         });
       },
 
@@ -741,6 +780,7 @@ export const useStore = create<CircuitStore>()(
           s.selection = defaultSelection();
           s.interaction = defaultInteraction();
           if (viewport) s.interaction.viewport = viewport;
+          else s.viewEpoch += 1;
         });
       },
 
@@ -756,6 +796,7 @@ export const useStore = create<CircuitStore>()(
 
       openGraph: (graph) => {
         set(s => {
+          s.viewEpoch += 1;
           s.graph = graph;
           s.past = [];
           s.future = [];

@@ -331,6 +331,8 @@ export class CircuitRenderer {
     
     let fillColor: number = this.colors.component;
     let fillAlpha = 0.97;
+    /** A switch or lamp that is on: the label sits on its solid colour. */
+    let filled = false;
 
     if (comp.kind === 'OUTPUT' || comp.kind === 'INPUT') {
       const pinId = comp.pinIds[0];
@@ -344,13 +346,14 @@ export class CircuitRenderer {
       
       const compColor = comp.color ? hexToNum(comp.color) : (comp.kind === 'OUTPUT' ? 0x22c55e : 0x3b82f6);
       
+      // High is solid; low (and unknown) is a pale tint, so the name stays readable.
+      fillColor = compColor;
       if (val === 1) {
-        fillColor = compColor;
         fillAlpha = 1.0;
         g.lineStyle(selected ? 3 : 2, compColor, 1);
-      } else if (val === 0 || val === 2 || val === 'X') { // 0 and 2 (unknown) both render as LOW
-        fillColor = darken(compColor, 0.7);
-        fillAlpha = 0.8;
+        filled = true;
+      } else {
+        fillAlpha = 0.16;
       }
     }
 
@@ -376,7 +379,7 @@ export class CircuitRenderer {
       const label = new PIXI.Text(labelText, {
         fontFamily: 'JetBrains Mono, monospace',
         fontSize,
-        fill: this.colors.text,
+        fill: filled ? 0xffffff : this.colors.text,
         align: 'center',
       });
       label.x = pw / 2 - label.width / 2;
@@ -678,9 +681,3 @@ function lighten(num: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
-function darken(num: number, factor: number): number {
-  const r = Math.floor(((num >> 16) & 0xff) * (1 - factor));
-  const g = Math.floor(((num >>  8) & 0xff) * (1 - factor));
-  const b = Math.floor((num         & 0xff) * (1 - factor));
-  return (r << 16) | (g << 8) | b;
-}

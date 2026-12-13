@@ -94,8 +94,11 @@ export function AddComponentModal({ onClose }: Props) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="New component"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
-      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+      onMouseDown={e => { if (e.button === 0 && e.target === e.currentTarget) onClose(); }}
     >
       <div className="bg-[var(--panel)] border border-[var(--border)] rounded-2xl shadow-[var(--shadow)] w-[720px] max-h-[90vh] flex flex-col overflow-hidden">
 
