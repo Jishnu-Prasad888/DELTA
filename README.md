@@ -7,6 +7,7 @@ DELTA is for learning how circuits work by building them: wire up parts, flip sw
 ## 🚀 Features
 
 - **Simulator**: a canvas with wire routing, undo/redo, click-to-flip input switches, clocked circuits and a timing diagram.
+- **Visualize** (optional, from the top bar or View menu): the circuit played slowly, with values travelling along the wires, a switch in each gate closing when its output goes high, and play, pause and step controls.
 - **AI tutor**: answers questions about the circuit on your canvas, using its wiring and live signal values. Chats are saved. It can propose circuits, which you choose whether to put on the canvas. It runs on an agent CLI you already have (Claude Code, Codex, Cursor, Antigravity or Kiro), so there are no API keys. See the [AI proxy setup guide](docs/ai-proxy-setup.md).
 - **Analysis**: truth table (click a row to set the switches), simplest Boolean expression, and Karnaugh map for combinational circuits.
 - **Projects**: named circuits with autosave, examples to start from, and import/export.
