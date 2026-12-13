@@ -70,10 +70,10 @@ export function SimControls({ panelMode, setPanelMode, panelTab, setPanelTab }: 
         </div>
       )}
 
-      <span className="bar-divider hidden md:block" />
+      <span className="bar-divider hidden lg:block" />
 
       {inputComponents.length > 0 && (
-        <div className="hidden md:block" ref={inputsAnchorRef}>
+        <div className="hidden lg:block" ref={inputsAnchorRef}>
           <button className={`btn ${showInputs ? 'btn-active' : ''}`} title="Toggle input values" aria-label="Inputs" aria-expanded={showInputs} onClick={() => setShowInputs(v => !v)}>
             <ToggleLeft size={16} /><span className="hidden 2xl:inline">Inputs</span>
           </button>

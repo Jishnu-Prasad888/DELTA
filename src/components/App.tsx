@@ -83,7 +83,12 @@ export function App() {
   }, []);
 
   const narrow = useNarrowScreen();
-  const { libraryOpen, librarySide } = useUiStore();
+  const { libraryOpen, librarySide, dockOpen, dockTab } = useUiStore();
+  // As a drawer the library lies over everything, so put it away when the
+  // window narrows or a panel is asked for.
+  useEffect(() => {
+    if (narrow) useUiStore.getState().set({ libraryOpen: false });
+  }, [narrow, dockOpen, dockTab]);
   const closeLibraryIfNarrow = () => { if (narrow) useUiStore.getState().set({ libraryOpen: false }); };
   const library = <Sidebar side={librarySide} onPlaced={closeLibraryIfNarrow} />;
 
