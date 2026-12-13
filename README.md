@@ -4,6 +4,12 @@ DELTA is a modern, web-based digital logic circuit simulator and analyzer, origi
 
 DELTA is for learning how circuits work by building them: wire up parts, flip switches, watch signals move, and ask a tutor about what you see. No courses, quizzes or grades.
 
+## 🎬 Demo
+
+[![DELTA demo: building circuits by hand, asking the tutor, Visualize, a 4-bit adder and a counter](docs/demo/delta-demo.gif)](docs/demo/delta-demo.mp4)
+
+The GIF runs at six times normal speed. [Watch the full video](docs/demo/delta-demo.mp4) (MP4, about 7 minutes, no sound).
+
 ## 🚀 Features
 
 - **Simulator**: a canvas with wire routing, undo/redo, click-to-flip input switches, clocked circuits and a timing diagram.
