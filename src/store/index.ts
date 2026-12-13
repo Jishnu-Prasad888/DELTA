@@ -13,7 +13,7 @@ import {
   emptyGraph, pinWorldPos, mkUnknown,
 } from '../model/types';
 import {
-  addComponent, removeComponent, connectPins,
+  addComponent, removeComponent, removeWires, connectPins,
   addWireToNet, renameIoComponent as renameIoComponentOp, splitWire as splitWireOp,
 } from '../model/graph';
 import { partsInBox, translateParts } from '../model/group';
@@ -209,18 +209,7 @@ export const useStore = create<CircuitStore>()(
 
           for (const id of s.selection.selectedComponentIds) g = removeComponent(g, id);
 
-          for (const wid of s.selection.selectedWireIds) {
-            const wire = g.wires[wid];
-            if (wire) {
-              const net = g.nets[wire.netId];
-              if (net) {
-                const wireIds  = net.wireIds.filter(id => id !== wid);
-                const newWires = { ...g.wires };
-                delete (newWires as Record<string, unknown>)[wid];
-                g = { ...g, wires: newWires, nets: { ...g.nets, [wire.netId]: { ...net, wireIds } } };
-              }
-            }
-          }
+          g = removeWires(g, s.selection.selectedWireIds);
 
           pushHistory(s, prev);
           s.graph = g;
