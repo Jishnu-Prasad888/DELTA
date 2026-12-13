@@ -200,6 +200,89 @@ export function removeComponent(graph: CircuitGraph, componentId: ComponentId): 
   };
 }
 
+// ─── removeWires ──────────────────────────────────────────────────────────────
+/**
+ * Deletes wires and breaks the connections they made. Pins stay joined only
+ * while some chain of remaining wires still links them.
+ */
+export function removeWires(graph: CircuitGraph, wireIds: Iterable<WireId>): CircuitGraph {
+  const removed = new Set([...wireIds].filter((id) => graph.wires[id]));
+  if (removed.size === 0) return graph;
+
+  const wires = { ...graph.wires } as Record<string, Wire>;
+  const pins = { ...graph.pins } as Record<string, Pin>;
+  const nets = { ...graph.nets } as Record<string, Net>;
+  const unplugged = new Set<PinId>();
+  const affected = new Set<NetId>();
+  for (const id of removed) {
+    const wire = graph.wires[id];
+    affected.add(wire.netId);
+    if (wire.fromPin) unplugged.add(wire.fromPin);
+    if (wire.toPin) unplugged.add(wire.toPin);
+    delete wires[id];
+  }
+
+  for (const netId of affected) {
+    const net = graph.nets[netId];
+    if (!net) continue;
+
+    // Group the remaining wires by shared ends: a pin, or else a bare point.
+    const parent = new Map<string, string>();
+    const find = (key: string): string => {
+      const up = parent.get(key) ?? key;
+      return up === key ? key : find(up);
+    };
+    const ends = (w: Wire) => [w.fromPin ?? `${w.from.x},${w.from.y}`, w.toPin ?? `${w.to.x},${w.to.y}`];
+    const rest = net.wireIds.filter((id) => wires[id]);
+    for (const id of rest) {
+      const [a, b] = ends(wires[id]).map(find);
+      if (a !== b) parent.set(a, b);
+    }
+
+    const groups = new Map<string, { wireIds: WireId[]; pinIds: PinId[] }>();
+    for (const id of rest) {
+      const root = find(ends(wires[id])[0]);
+      if (!groups.has(root)) groups.set(root, { wireIds: [], pinIds: [] });
+      groups.get(root)!.wireIds.push(id);
+    }
+    const wireless: PinId[] = [];
+    for (const pinId of net.pinIds) {
+      const group = groups.get(find(pinId));
+      if (group) group.pinIds.push(pinId);
+      // A pin that never had a wire here keeps its connection.
+      else if (!unplugged.has(pinId)) wireless.push(pinId);
+      else if (pins[pinId]) pins[pinId] = { ...pins[pinId], netId: null };
+    }
+
+    const parts = [...groups.values()];
+    if (wireless.length) {
+      if (parts.length) parts[0].pinIds.push(...wireless);
+      else parts.push({ wireIds: [], pinIds: wireless });
+    }
+    delete nets[netId];
+    parts.forEach((part, i) => {
+      const id = i === 0 ? netId : genNetId();
+      nets[id] = { ...net, id, ...part, junctionIds: i === 0 ? net.junctionIds : [] };
+      for (const pinId of part.pinIds) if (pins[pinId]) pins[pinId] = { ...pins[pinId], netId: id };
+      for (const wireId of part.wireIds) wires[wireId] = { ...wires[wireId], netId: id };
+    });
+  }
+
+  let result: CircuitGraph = {
+    ...graph,
+    wires: wires as CircuitGraph['wires'],
+    pins: pins as CircuitGraph['pins'],
+    nets: nets as CircuitGraph['nets'],
+  };
+  // A branch point with no wires left is an invisible leftover.
+  const used = new Set(Object.values(wires).flatMap((w) => [w.fromPin, w.toPin]));
+  for (const pinId of unplugged) {
+    const component = result.components[result.pins[pinId]?.componentId];
+    if (component?.kind === 'JUNCTION' && !used.has(pinId)) result = removeComponent(result, component.id);
+  }
+  return result;
+}
+
 // ─── connectPins ──────────────────────────────────────────────────────────────
 export function connectPins(graph: CircuitGraph, pinAId: PinId, pinBId: PinId): CircuitGraph {
   const pinA = graph.pins[pinAId];

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, Square, SquarePen, Trash2 } from 'lucide-react';
+import { ArrowUp, ChevronDown, Square, SquarePen, Trash2, X } from 'lucide-react';
 import { Menu } from './Menu';
 import { useChatStore } from '../../store/chatStore';
 import { useStore } from '../../store';
@@ -7,7 +7,8 @@ import { useUiStore } from '../../store/uiStore';
 import { Markdown } from '../../tutor/Markdown';
 import { extractNetlistJson, validateNetlist } from '../../services/circuitPrompt';
 import { deserializeNetlist } from '../../model/netlist';
-import { preserveComponentLayout } from '../../model/graph';
+import { applyEdit, insertBeside } from '../../model/merge';
+import { describeFocus } from '../../tutor/focus';
 import { AI_PROXY_URL } from '../../services/aiProxy';
 
 export function TutorPanel() {
@@ -17,6 +18,15 @@ export function TutorPanel() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const waiting = chat.busyId !== null && chat.busyId === chat.currentId;
+  const graph = useStore((s) => s.graph);
+  const focus = useUiStore((s) => s.focus);
+  // Deleted parts drop out of the question by themselves.
+  const about = focus ? describeFocus(graph, focus.parts, focus.wires) : null;
+  const attached = about && about.names.length > 0 ? about : undefined;
+
+  useEffect(() => {
+    if (focus) inputRef.current?.focus();
+  }, [focus]);
 
   useEffect(() => {
     void useChatStore.getState().checkProxy();
@@ -36,7 +46,8 @@ export function TutorPanel() {
   const submit = (value = text) => {
     if (!value.trim() || chat.busyId) return;
     setText('');
-    void chat.send(value);
+    useUiStore.getState().set({ focus: null });
+    void chat.send(value, attached);
   };
 
   const current = chat.conversations.find((c) => c.id === chat.currentId);
@@ -73,7 +84,10 @@ export function TutorPanel() {
         {chat.messages.length === 0 && <Welcome onAsk={submit} disabled={chat.online === false} />}
         {chat.messages.map((m) =>
           m.role === 'user' ? (
-            <div key={m.id} className="ml-8 rounded-lg px-3 py-2 bg-[var(--accent-soft)] whitespace-pre-wrap break-words">{m.content}</div>
+            <div key={m.id} className="ml-8 rounded-lg px-3 py-2 bg-[var(--accent-soft)] whitespace-pre-wrap break-words">
+              {m.about && <p className="text-[11px] font-mono text-[var(--muted)] mb-1">About {m.about.names.join(', ')}</p>}
+              {m.content}
+            </div>
           ) : (
             <Reply key={m.id} content={m.content} />
           ),
@@ -91,6 +105,16 @@ export function TutorPanel() {
 
       <div className="p-2 border-t border-[var(--border)] shrink-0">
         <div className="rounded-lg border border-[var(--border)] focus-within:border-[var(--accent)] bg-[var(--panel)]">
+          {attached && (
+            <div className="flex items-center gap-1 px-2.5 pt-2">
+              <span className="min-w-0 truncate rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-mono px-2 py-0.5" title={attached.names.join(', ')}>
+                About {attached.names.join(', ')}
+              </span>
+              <button className="btn btn-icon !h-6 !w-6" title="Ask about the whole circuit instead" aria-label="Remove the selection from this question" onClick={() => useUiStore.getState().set({ focus: null })}>
+                <X size={12} />
+              </button>
+            </div>
+          )}
           <textarea
             ref={inputRef}
             rows={3}
@@ -195,33 +219,48 @@ function Reply({ content }: { content: string }) {
 
 /** A circuit proposed by the tutor. Nothing changes until the learner says so. */
 function CircuitCard({ code }: { code: string }) {
-  const [applied, setApplied] = useState(false);
+  const [done, setDone] = useState<'add' | 'edit' | null>(null);
+  const empty = useStore((s) => s.graph.componentOrder.length === 0);
   const problems = validateNetlist(code);
-  const data = JSON.parse(code) as { name?: string; components: { label: string }[] };
+  const data = JSON.parse(code) as { name?: string; mode?: string; components: { label: string }[] };
+  // Without a mode, add: it can't lose anything.
+  const mode = data.mode === 'edit' ? 'edit' : 'add';
+  const other = mode === 'edit' ? 'add' : 'edit';
+  const label = { add: 'Add beside', edit: 'Change my circuit' };
 
-  const apply = () => {
-    const { graph, loadGraph } = useStore.getState();
-    let next = deserializeNetlist(code);
-    // Keep the learner's layout when the change only rewires or removes parts.
-    const existing = new Set(Object.values(graph.components).map((c) => c.label));
-    const keepLayout = data.components.every((c) => existing.has(c.label));
-    if (keepLayout) next = preserveComponentLayout(next, graph);
-    loadGraph(next, { preserveViewport: keepLayout });
-    setApplied(true);
+  const apply = (how: 'add' | 'edit') => {
+    const { graph, loadGraph, selectComponents } = useStore.getState();
+    const incoming = deserializeNetlist(code);
+    if (graph.componentOrder.length === 0) {
+      loadGraph(incoming);
+    } else if (how === 'edit') {
+      loadGraph(applyEdit(graph, incoming), { preserveViewport: true });
+    } else {
+      const { graph: both, added } = insertBeside(graph, incoming);
+      loadGraph(both);
+      // Selected, so it can be dragged elsewhere straight away.
+      selectComponents(added);
+    }
+    setDone(how);
   };
 
   return (
     <div className="rounded-lg border border-[var(--border)] p-2.5 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-semibold truncate">{data.name ?? 'Circuit'}</p>
-          <p className="text-[11px] text-[var(--muted)]">{data.components.length} parts</p>
-        </div>
-        <button className="btn btn-primary" disabled={problems.length > 0} onClick={apply}>
-          {applied ? 'Put on canvas again' : 'Put on canvas'}
-        </button>
+      <div className="min-w-0">
+        <p className="font-semibold truncate">{data.name ?? 'Circuit'}</p>
+        <p className="text-[11px] text-[var(--muted)]">{data.components.length} parts</p>
       </div>
-      {applied && <p className="text-[11px] text-[var(--muted)]" role="status">Done. Ctrl+Z brings back your previous circuit.</p>}
+      <div className="flex flex-wrap gap-1.5">
+        <button className="btn btn-primary" disabled={problems.length > 0} onClick={() => apply(mode)}>
+          {empty ? 'Put on canvas' : label[mode]}
+        </button>
+        {!empty && (
+          <button className="btn btn-outline" disabled={problems.length > 0} onClick={() => apply(other)}>
+            {other === 'add' ? 'Add beside instead' : 'Replace with this'}
+          </button>
+        )}
+      </div>
+      {done && <p className="text-[11px] text-[var(--muted)]" role="status">Done. Ctrl+Z takes it back.</p>}
       {problems.length > 0 && <p className="text-[12px]" style={{ color: 'var(--danger)' }}>This circuit can't be loaded: {problems[0]} Ask the tutor to fix it.</p>}
       <details>
         <summary className="cursor-pointer text-[11px] text-[var(--muted)]">Netlist</summary>

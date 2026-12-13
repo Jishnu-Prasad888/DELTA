@@ -7,6 +7,7 @@ import { getIoNameIssues, isIoComponent, type IoComponent, type IoNameIssues } f
 import { GRID } from '../renderer/Renderer';
 import { frameViewport } from '../interaction/viewport';
 import { CanvasToolbar } from './CanvasToolbar';
+import { CanvasMenu } from './CanvasMenu';
 
 export function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -119,6 +120,7 @@ export function Canvas() {
         )}
         <CanvasToolbar size={size} />
       </div>
+      <CanvasMenu size={size} />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { getComponentDef, wireEndpoints } from '../model/types';
 import { orthoWaypoints } from '../wire/routing';
 import { branchPoints, netStrokes, HOP, type Stroke } from '../wire/layout';
 
+import { boundsOf } from '../model/group';
 export const GRID = 24;
 
 const CANVAS_THEMES = {
@@ -153,7 +154,10 @@ export class CircuitRenderer {
       if (!graph.components[cid]) this.removeComponentGfx(cid);
     }
 
-    if (graph !== prev) this.dirtyWires = true;
+    if (graph !== prev) {
+      this.dirtyWires = true;
+      this.dirtyOverlay = true;
+    }
   }
 
   setSelection(componentIds: Set<ComponentId>, wireIds: Set<WireId>): void {
@@ -162,6 +166,7 @@ export class CircuitRenderer {
     this.dirtyWires = true;
     this.selectedComponentIds = componentIds;
     this.selectedWireIds = wireIds;
+    this.dirtyOverlay = true; // the group frame
   }
 
   setHover(componentId: ComponentId | null, wireId: WireId | null): void {
@@ -623,6 +628,18 @@ export class CircuitRenderer {
         g.lineStyle(2, this.colors.pinSnap, 0.8);
         g.beginFill(0, 0);
         g.drawCircle(px, py, GRID * 0.5);
+        g.endFill();
+      }
+    }
+
+    // ── Frame around a group, which can be dragged from anywhere inside ────
+    if (this.selectedComponentIds.size > 1 && this.graph) {
+      const b = boundsOf(this.graph, this.selectedComponentIds);
+      if (b) {
+        const pad = GRID / 2;
+        g.lineStyle(1, this.colors.selBox, 0.6);
+        g.beginFill(this.colors.selBox, 0.04);
+        g.drawRoundedRect(b.left * GRID - pad, b.top * GRID - pad, (b.right - b.left) * GRID + pad * 2, (b.bottom - b.top) * GRID + pad * 2, 10);
         g.endFill();
       }
     }
