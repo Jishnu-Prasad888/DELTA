@@ -123,12 +123,12 @@ export function VisualizeView({ onClose }: { onClose: () => void }) {
   return (
     <dialog ref={dialog} className="vz clay-panel" aria-label="Visualize" onClose={onClose} onKeyDown={onKeyDown}>
       <header className="vz-bar">
-        <span className="font-bold text-[15px] mr-2 select-none">Visualize</span>
-        <button className="btn btn-primary" onClick={() => setPlaying(!playing)}>
-          {playing ? <Pause size={14} /> : <Play size={14} />}{playing ? 'Pause' : 'Play'}
+        <span className="hidden sm:inline font-bold text-[15px] mr-2 select-none">Visualize</span>
+        <button className="btn btn-primary" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(!playing)}>
+          {playing ? <Pause size={14} /> : <Play size={14} />}<span className="hidden sm:inline">{playing ? 'Pause' : 'Play'}</span>
         </button>
-        <button className="btn" title="Next thing that happens (→)" onClick={step}><StepForward size={14} />Step</button>
-        <button className="btn" title="Start again from the current switches" onClick={() => setRun(run + 1)}><RotateCcw size={14} /><span className="hidden sm:inline">Restart</span></button>
+        <button className="btn" title="Next thing that happens (→)" aria-label="Step" onClick={step}><StepForward size={14} /><span className="hidden sm:inline">Step</span></button>
+        <button className="btn" title="Start again from the current switches" aria-label="Restart" onClick={() => setRun(run + 1)}><RotateCcw size={14} /><span className="hidden sm:inline">Restart</span></button>
         <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
           <span className="hidden sm:inline">Speed</span>
           <input type="range" min={1} max={30} value={speed} aria-label="Speed" onChange={(e) => setSpeed(Number(e.target.value))} className="w-20 sm:w-32" />
@@ -137,7 +137,7 @@ export function VisualizeView({ onClose }: { onClose: () => void }) {
         <button className="btn btn-icon" title="Close (Esc)" aria-label="Close" onClick={() => dialog.current?.close()}><X size={16} /></button>
       </header>
       {empty ? (
-        <p className="flex-1 grid place-content-center text-sm text-[var(--muted)]">Put a switch, a gate and a lamp on the canvas, then open Visualize again.</p>
+        <p className="flex-1 grid place-content-center px-6 text-center text-sm text-[var(--muted)]">Put a switch, a gate and a lamp on the canvas, then open Visualize again.</p>
       ) : (
         <Stage flow={flow} />
       )}
