@@ -21,6 +21,24 @@ The GIF runs at six times normal speed. [Watch the full video](docs/demo/delta-d
 - **Accounts (optional)**: sign in to keep circuits and chats on your own DELTA server. Without an account everything stays in the browser. See [accounts and hosting](docs/accounts-and-hosting.md).
 - **Code editor**: edit a circuit as a readable netlist.
 
+## Running a circuit on a real board
+
+The **Board** tab turns the circuit on the canvas into an Arduino sketch for an **Arduino Uno**, **Arduino Nano** or **ESP32 DevKit (WROOM-32)**. Copy it into the Arduino IDE and upload it: switches on the input pins drive the circuit, and LEDs on the output pins show the results.
+
+- Pins are chosen automatically and can be changed by hand. Pins that cannot do the job (input-only, flash memory) are refused, and boot-mode and serial pins are never picked for you.
+- When there are too few pins, you are told how many are needed. Tick **Add shift registers** to add 74HC165 (input) and 74HC595 (output) chips; the tab shows how to wire them.
+- The sketch follows the simulator: the same gate logic, clock edges and feedback behaviour. Unknown (X) outputs read LOW.
+- ESP32 pins are 3.3 V only. ESP32-S2, S3 and C3 are not supported.
+
+`npm run test:boards` checks the generated code. With only `g++` installed it runs every library part on a mock board and compares each output with the simulator. To also compile with the real toolchain and run the Uno and Nano firmware on an emulated chip, point `DELTA_TOOLCHAINS` at a folder containing:
+
+```
+bin/arduino-cli                 # https://arduino.github.io/arduino-cli/
+data/                           # ARDUINO_DIRECTORIES_DATA, with arduino:avr and esp32:esp32 installed
+user/                           # ARDUINO_DIRECTORIES_USER
+emu/node_modules/avr8js/        # npm install avr8js, run inside emu/
+```
+
 ## Component Library
 
 - **Logic gates**: AND, OR, NOT, NAND, NOR, XOR, XNOR, and buffer.
