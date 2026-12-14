@@ -96,7 +96,7 @@ export function TopBar(props: Props) {
         {DOCK_TABS.map((t) => {
           const active = dockOpen && dockTab === t.id;
           return (
-            <button key={t.id} className={`btn px-1.5 min-[400px]:px-2.5 ${active ? 'btn-active' : ''}`} title={t.label} aria-label={t.label} aria-pressed={active} onClick={() => set({ dockOpen: !active, dockTab: t.id })}>
+            <button key={t.id} className={`btn px-1.5 min-[440px]:px-2.5 ${active ? 'btn-active' : ''}`} title={t.label} aria-label={t.label} aria-pressed={active} onClick={() => set({ dockOpen: !active, dockTab: t.id })}>
               {t.icon}<span className="hidden min-[1360px]:inline">{t.label}</span>
             </button>
           );
