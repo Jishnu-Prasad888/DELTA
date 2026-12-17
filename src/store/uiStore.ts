@@ -1,10 +1,10 @@
-// State of the right-hand dock (code, tutor, analyze).
+// State of the right-hand dock (code, tutor, analyze, board).
 
 import { create } from 'zustand';
 import type { PanelTab } from '../components/TimingDiagram';
 import type { ComponentId, WireId } from '../model/types';
 
-export type DockTab = 'code' | 'tutor' | 'analyze';
+export type DockTab = 'code' | 'tutor' | 'analyze' | 'board';
 
 interface UiStore {
   dockOpen: boolean;

@@ -10,8 +10,8 @@
 //   • Added SignalTrace, SimPatch, and all WorkerOutMessage variants.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { CircuitGraph, NetId, ComponentId } from '../model/types';
-import { COMPONENT_DEFS, getComponentDef } from '../model/types';
+import type { CircuitGraph, NetId, ComponentId } from '../model/types.ts';
+import { COMPONENT_DEFS, getComponentDef } from '../model/types.ts';
 
 // ── Signal value: 0=LOW 1=HIGH 2=UNKNOWN(X) ──────────────────────────────────
 export type SigVal = 0 | 1 | 2;

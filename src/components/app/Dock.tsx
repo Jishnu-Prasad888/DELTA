@@ -1,12 +1,13 @@
-// The one right-hand panel: netlist code, AI tutor and analysis. The canvas
+// The one right-hand panel: netlist code, AI tutor, analysis and board code. The canvas
 // keeps the rest of the width, so none of them ever covers another.
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { dragResize } from '../../interaction/dragResize';
-import { Code2, GraduationCap, Table2, X } from 'lucide-react';
+import { Code2, Cpu, GraduationCap, Table2, X } from 'lucide-react';
 import { CodeEditorModal } from '../CodeEditorModal';
 import { TutorPanel } from './TutorPanel';
 import { AnalyzePanel } from './AnalyzePanel';
+import { BoardPanel } from './BoardPanel';
 import { useUiStore, type DockTab } from '../../store/uiStore';
 import { useProjectStore } from '../../store/projectStore';
 
@@ -14,6 +15,7 @@ export const DOCK_TABS: { id: DockTab; label: string; icon: React.ReactNode }[] 
   { id: 'code', label: 'Code', icon: <Code2 size={15} /> },
   { id: 'tutor', label: 'Tutor', icon: <GraduationCap size={15} /> },
   { id: 'analyze', label: 'Analyze', icon: <Table2 size={15} /> },
+  { id: 'board', label: 'Board', icon: <Cpu size={15} /> },
 ];
 
 const MIN_WIDTH = 340;
@@ -47,7 +49,7 @@ export function Dock({ narrow }: { narrow: boolean }) {
 
   return (
     <aside
-      aria-label="Code, tutor and analysis"
+      aria-label="Code, tutor, analysis and board code"
       className={`${dockOpen ? 'flex' : 'hidden'} min-h-0 ${narrow ? 'absolute inset-0 z-30 p-2' : 'relative shrink-0 pr-3 pb-3'}`}
       style={narrow ? undefined : { width: shown, maxWidth: `max(${MIN_WIDTH}px, calc(100vw - ${CANVAS_ROOM}px))` }}
     >
@@ -71,6 +73,7 @@ export function Dock({ narrow }: { narrow: boolean }) {
           )}
           {dockTab === 'tutor' && <TutorPanel />}
           {dockTab === 'analyze' && <AnalyzePanel />}
+          {dockTab === 'board' && <BoardPanel />}
         </div>
       </div>
     </aside>
