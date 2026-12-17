@@ -6,15 +6,15 @@ DELTA is for learning how circuits work by building them: wire up parts, flip sw
 
 ## 🎬 Demo
 
-[![DELTA demo: building circuits by hand, asking the tutor, Visualize, a 4-bit adder and a counter](docs/demo/delta-demo.gif)](docs/demo/delta-demo.mp4)
+[![DELTA demo: building circuits by hand, asking the tutor, Visualize, turning a circuit into Arduino code and a counter](docs/demo/delta-demo.gif)](docs/demo/delta-demo.mp4)
 
-The GIF runs at six times normal speed. [Watch the full video](docs/demo/delta-demo.mp4) (MP4, about 7 minutes, no sound).
+The GIF runs at six times normal speed. [Watch the full video](docs/demo/delta-demo.mp4) (MP4, about 8 minutes, no sound).
 
 ## 🚀 Features
 
 - **Simulator**: a canvas with wire routing, undo/redo, click-to-flip input switches, clocked circuits and a timing diagram.
 - **Visualize** (optional, from the top bar or View menu): the circuit played slowly, with values travelling along the wires, a switch in each gate closing when its output goes high, and play, pause and step controls.
-- **AI tutor**: answers questions about the circuit on your canvas, using its wiring and live signal values. Chats are saved. It can propose circuits, which you choose whether to put on the canvas. It runs on an agent CLI you already have (Claude Code, Codex, Cursor, Antigravity or Kiro), so there are no API keys. See the [AI proxy setup guide](docs/ai-proxy-setup.md).
+- **AI tutor**: answers questions about the circuit on your canvas, using its wiring and live signal values. Chats are saved. It can propose circuits, which you choose whether to put on the canvas. It runs on an agent CLI you already have (Claude Code, Codex, Cursor, OpenCode, Antigravity or Kiro), so there are no API keys. See the [AI proxy setup guide](docs/ai-proxy-setup.md).
 - **Selecting**: Ctrl or Shift+click or drag a box to pick several parts and move them together. Right-click for actions, including asking the tutor about what you selected.
 - **Analysis**: truth table (click a row to set the switches), simplest Boolean expression, and Karnaugh map for combinational circuits.
 - **Projects**: named circuits with autosave, examples to start from, and import/export.
