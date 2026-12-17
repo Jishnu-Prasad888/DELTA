@@ -171,7 +171,7 @@ function Offline() {
     <div className="rounded-lg border border-[var(--border)] bg-[var(--panel-soft)] p-3 space-y-2">
       <p className="font-semibold">The tutor is offline</p>
       <p className="text-[var(--muted)] leading-relaxed">
-        Nothing is answering at <code className="font-mono">{AI_PROXY_URL}</code>. Run <code className="font-mono">npm run ai-proxy</code> with Claude Code, Codex, Cursor, Antigravity or Kiro installed. The simulator works without it.
+        Nothing is answering at <code className="font-mono">{AI_PROXY_URL}</code>. Run <code className="font-mono">npm run ai-proxy</code> with Claude Code, Codex, Cursor, OpenCode, Antigravity or Kiro installed. The simulator works without it.
       </p>
       <button className="btn btn-outline" onClick={() => void useChatStore.getState().checkProxy()}>Check again</button>
     </div>

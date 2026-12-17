@@ -8,6 +8,7 @@ import {
   extractNetlistJson,
   validateNetlist,
 } from '../src/services/circuitPrompt.ts';
+import { getProvider, PROVIDERS } from '../cli-proxy/providers.mjs';
 
 preloadCompositeComponents();
 
@@ -92,4 +93,20 @@ test('validation catches what the loader would reject or silently drop', () => {
 
   assert.match(validateNetlist('{not json').join(), /Not valid JSON/);
   assert.match(validateNetlist('{"version":1,"components":[],"connections":[]}').join(), /version/);
+});
+
+test('every agent CLI is run with its tools held back', () => {
+  const run = (id: string) => getProvider(id)!.args('PROMPT', 'MODEL');
+  assert.deepEqual(PROVIDERS.map((p) => p.id), ['claude', 'codex', 'cursor', 'opencode', 'antigravity', 'kiro']);
+  assert.match(run('claude').join(' '), /--tools  /);
+  assert.match(run('codex').join(' '), /--sandbox read-only/);
+  assert.match(run('cursor').join(' '), /--mode ask/);
+  assert.ok(!run('cursor').includes('--force'));
+  assert.ok(run('kiro').includes('--trust-tools='));
+
+  const opencode = getProvider('opencode')!;
+  assert.deepEqual(run('opencode'), ['run', '--standalone', '--archived', '--agent', 'delta', '--model', 'MODEL']);
+  assert.equal(opencode.promptVia, 'stdin');
+  const agent = JSON.parse(opencode.env!.OPENCODE_CONFIG_CONTENT).agents.delta;
+  assert.deepEqual(agent.permissions, [{ action: '*', resource: '*', effect: 'deny' }]);
 });

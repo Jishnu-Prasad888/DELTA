@@ -26,6 +26,7 @@ import path from "node:path";
  * @property {"stdin" | "arg"} promptVia  How the prompt is handed to the CLI.
  * @property {(prompt: string, model?: string) => string[]} args
  * @property {string}   loginHint   What to run once to sign in.
+ * @property {Record<string, string>} [env]  Extra environment for the CLI.
  */
 
 /** @type {ProviderDef[]} Order here is the auto-selection preference. */
@@ -65,14 +66,46 @@ export const PROVIDERS = [
     name: "Cursor Agent CLI",
     binaries: ["cursor-agent"],
     promptVia: "arg",
-    // Without --force, print mode only proposes edits and never applies them.
+    // Print mode can write files and run commands by itself; ask mode is
+    // read-only. --trust skips the question about the empty scratch folder.
     args: (prompt, model) => [
       "-p",
+      "--mode", "ask",
+      "--trust",
       "--output-format", "text",
       ...(model ? ["--model", model] : []),
       prompt,
     ],
     loginHint: "cursor-agent login",
+  },
+  {
+    id: "opencode",
+    name: "OpenCode",
+    binaries: ["opencode"],
+    promptVia: "stdin",
+    // OpenCode's normal agent edits files without asking, so DELTA brings its
+    // own agent with every tool denied. --standalone makes this run read that
+    // setting (the shared background service would not), and --archived keeps
+    // these prompts out of your session list. Needs OpenCode 2.
+    args: (_prompt, model) => [
+      "run",
+      "--standalone",
+      "--archived",
+      "--agent", "delta",
+      ...(model ? ["--model", model] : []),
+    ],
+    env: {
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        agents: {
+          delta: {
+            description: "Answers in text only",
+            mode: "primary",
+            permissions: [{ action: "*", resource: "*", effect: "deny" }],
+          },
+        },
+      }),
+    },
+    loginHint: "opencode auth login",
   },
   {
     id: "antigravity",
@@ -202,7 +235,7 @@ export function runProvider(provider, { prompt, model, timeoutMs, signal }) {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, provider.args(prompt, model), {
       cwd: workdir,
-      env: { ...process.env, NO_COLOR: "1", TERM: "dumb" },
+      env: { ...process.env, ...provider.env, NO_COLOR: "1", TERM: "dumb" },
       stdio: [provider.promptVia === "stdin" ? "pipe" : "ignore", "pipe", "pipe"],
       // Own process group, so a timeout can stop the CLI *and* its children.
       detached: process.platform !== "win32",

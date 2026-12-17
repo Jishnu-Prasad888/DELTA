@@ -9,13 +9,14 @@ DELTA doesn't call any AI service itself and never asks for an API key. A small 
 | `claude`      | Claude Code              | `claude`            |
 | `codex`       | OpenAI Codex CLI         | `codex`             |
 | `cursor`      | Cursor Agent CLI         | `cursor-agent`      |
+| `opencode`    | OpenCode (version 2)     | `opencode`          |
 | `antigravity` | Google Antigravity CLI   | `agy`               |
 | `kiro`        | Kiro CLI                 | `kiro-cli`          |
 
 Requests count against that tool's own plan or subscription, the same as if you'd typed the prompt into it yourself.
 
 ```
-DELTA in the browser ──HTTP──▶ CLI proxy (127.0.0.1:8787) ──runs──▶ claude / codex / cursor-agent / agy / kiro-cli
+DELTA in the browser ──HTTP──▶ CLI proxy (127.0.0.1:8787) ──runs──▶ claude / codex / cursor-agent / opencode / agy / kiro-cli
         ▲                                                              │
         └──────────────────── netlist JSON ◀───────────────────────────┘
 ```
@@ -61,6 +62,17 @@ Docs: <https://cursor.com/docs/cli/overview>
 
 If your install only provides a binary called `agent`, start the proxy with `DELTA_AI_BIN_CURSOR=agent` (see [Configuration](#configuration)).
 
+### OpenCode
+
+```bash
+npm install -g @opencode/cli
+opencode auth login
+```
+
+Docs: <https://opencode.ai/docs/>
+
+The proxy needs OpenCode 2. Choose a model with `--model provider/model`; without it, OpenCode uses your default.
+
 ### Google Antigravity CLI
 
 Install `agy` by following <https://antigravity.google/docs/cli>, then run `agy` once in a terminal to sign in. Headless runs reuse that login. If you skip this step, the proxy will report an authentication error.
@@ -89,6 +101,7 @@ Agent CLIs:
   ✔ claude       Claude Code              /home/you/.local/bin/claude  (default)
   ✘ codex        OpenAI Codex CLI         not found
   ✘ cursor       Cursor Agent CLI         not found
+  ✘ opencode     OpenCode                 not found
   ✘ antigravity  Google Antigravity CLI   not found
   ✔ kiro         Kiro CLI                 /home/you/.local/bin/kiro-cli
 ```
@@ -161,7 +174,8 @@ Each prompt starts one fresh, non-interactive CLI process. The proxy uses no she
 | ------------- | --------------------------------------------------------- |
 | `claude`      | `claude -p --output-format text --tools ""` (all tools off) |
 | `codex`       | `codex exec --skip-git-repo-check --sandbox read-only -` |
-| `cursor`      | `cursor-agent -p --output-format text <prompt>` (no `--force`, so no edits are applied) |
+| `cursor`      | `cursor-agent -p --mode ask --trust --output-format text <prompt>` (read-only mode) |
+| `opencode`    | `opencode run --standalone --archived --agent delta` (the `delta` agent, passed in `OPENCODE_CONFIG_CONTENT`, denies every tool) |
 | `antigravity` | `agy -p <prompt> --output-format text` |
 | `kiro`        | `kiro-cli chat --no-interactive --trust-tools= --wrap never <prompt>` (no tools trusted) |
 

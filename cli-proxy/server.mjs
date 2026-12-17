@@ -3,7 +3,7 @@
 //
 // DELTA AI proxy: a small local HTTP server that answers DELTA's AI prompts
 // with a coding-agent CLI you already have installed and signed in to
-// (Claude Code, Codex, Cursor Agent, Antigravity, or Kiro). No API keys are
+// (Claude Code, Codex, Cursor Agent, OpenCode, Antigravity, or Kiro). No API keys are
 // stored or sent by DELTA; each CLI uses its own login.
 //
 //   node cli-proxy/server.mjs                  start the server
