@@ -117,4 +117,6 @@ The main build (`npm run build`) already runs this step first so the JS bundle a
 
 ## 📜 License
 
-This project is open-source and available under the MIT License.
+DELTA is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+In short: you may use it, study it, change it and share it for **noncommercial** purposes, including personal learning, hobby projects, and use by schools, universities and charities. You may **not** use it or any part of it commercially: no selling it, no offering it as a paid service, and no building it into a commercial product. The license text is what counts; for any other use, ask the author for permission.

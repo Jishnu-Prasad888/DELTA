@@ -75,7 +75,7 @@ export function Landing() {
 
         <section className="close" id="run">
           <h2>Run it on your machine.</h2>
-          <p>Open source under the MIT licence. You need Node.js 22.13 or newer; then open <code>localhost:5173</code>.</p>
+          <p>Free to learn from and change, not for commercial use (<a className="text-link" href={`${REPO}/blob/main/LICENSE.md`}>PolyForm Noncommercial</a>). You need Node.js 22.13 or newer; then open <code>localhost:5173</code>.</p>
           <div className="terminal">
             <div className="code-head"><span>Terminal</span><CopyButton text={INSTALL} /></div>
             <pre>{INSTALL}</pre>
