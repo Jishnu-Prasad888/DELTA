@@ -60,7 +60,7 @@ export function Dock({ narrow }: { narrow: boolean }) {
         <div className="flex items-center gap-1 p-1.5 border-b border-[var(--border)] shrink-0" role="tablist">
           {DOCK_TABS.map((t) => (
             <button key={t.id} role="tab" aria-selected={dockTab === t.id} className={`btn flex-1 ${dockTab === t.id ? 'btn-active' : ''}`} onClick={() => set({ dockTab: t.id })}>
-              {t.icon} {t.label}
+              <span className="hidden min-[420px]:contents">{t.icon}</span> {t.label}
             </button>
           ))}
           <button className="btn btn-icon" title="Close panel" aria-label="Close panel" onClick={() => set({ dockOpen: false })}><X size={15} /></button>

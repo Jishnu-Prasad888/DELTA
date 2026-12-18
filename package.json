@@ -16,6 +16,7 @@
     "test:rust": "cd wasm-code && cargo test",
     "test:boards": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/board-*.test.ts",
     "preview": "vite preview",
+    "build:pages": "vite build --mode pages --base ./ && node -e \"require('fs').copyFileSync('dist/landing.html', 'dist/index.html')\"",
     "ai-proxy": "node cli-proxy/server.mjs"
   },
   "dependencies": {

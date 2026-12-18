@@ -10,6 +10,12 @@ DELTA is for learning how circuits work by building them: wire up parts, flip sw
 
 The GIF runs at six times normal speed. [Watch the full video](docs/demo/delta-demo.mp4) (MP4, about 8 minutes, no sound).
 
+## Landing page
+
+**Live: <https://jishnu-prasad888.github.io/DELTA/>**
+
+`/landing` is a product page with the whole app running inside it (`demo.html`), with a scripted tutor in place of the AI proxy and nothing saved. It needs no server, so it can be hosted as static files: `npm run build:pages` builds it, and every push to `main` deploys it to GitHub Pages.
+
 ## 🚀 Features
 
 - **Simulator**: a canvas with wire routing, undo/redo, click-to-flip input switches, clocked circuits and a timing diagram.

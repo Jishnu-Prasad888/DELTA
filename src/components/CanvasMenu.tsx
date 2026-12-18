@@ -6,6 +6,7 @@ import { Copy, Maximize, MessageCircleQuestion, PenLine, SquareDashedMousePointe
 import { useStore } from '../store';
 import { useUiStore } from '../store/uiStore';
 import { frameViewport } from '../interaction/viewport';
+import { demo } from '../demo/mode';
 
 export function CanvasMenu({ size }: { size: () => { width: number; height: number } }) {
   const at = useUiStore((s) => s.contextMenu);
@@ -99,9 +100,13 @@ function Items({ at, size }: { at: { x: number; y: number }; size: () => { width
           <p className="px-2 py-1 text-[11px] font-mono text-[var(--muted)] select-none">
             {[parts && `${parts} ${parts === 1 ? 'part' : 'parts'}`, wires && `${wires} ${wires === 1 ? 'wire' : 'wires'}`].filter(Boolean).join(', ')} selected
           </p>
-          {item('Ask the tutor about this', <MessageCircleQuestion size={14} />, () => askTutor(''))}
-          {item('Change this with the tutor', <PenLine size={14} />, () => askTutor('Change this so that '))}
-          <hr className="menu-sep" />
+          {!demo() && (
+            <>
+              {item('Ask the tutor about this', <MessageCircleQuestion size={14} />, () => askTutor(''))}
+              {item('Change this with the tutor', <PenLine size={14} />, () => askTutor('Change this so that '))}
+              <hr className="menu-sep" />
+            </>
+          )}
           {item('Duplicate', <Copy size={14} />, () => useStore.getState().duplicateSelected(), 'Ctrl+D')}
           {item('Delete', <Trash2 size={14} />, () => useStore.getState().removeSelected(), 'Del')}
           <hr className="menu-sep" />

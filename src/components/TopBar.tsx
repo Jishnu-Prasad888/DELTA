@@ -19,6 +19,7 @@ import { DOCK_TABS, openCode } from './app/Dock';
 import { AddComponentModal } from './AddComponentModal';
 import { ShortcutsModal } from './ShortcutsModal';
 import { SimControls } from './SimToolbar';
+import { demo } from '../demo/mode';
 import type { PanelMode, PanelTab } from './TimingDiagram';
 
 // Optional, so it is only downloaded when first opened.
@@ -101,11 +102,11 @@ export function TopBar(props: Props) {
             </button>
           );
         })}
-        <span className="bar-divider hidden sm:block" />
-        <button className="btn hidden sm:inline-flex" title={user ? `Signed in as ${user.username}` : 'Sign in'} aria-label={user ? 'Account' : 'Sign in'} onClick={() => setShowAccount(true)}>
+        {!demo() && <span className="bar-divider hidden sm:block" />}
+        {!demo() && <button className="btn hidden sm:inline-flex" title={user ? `Signed in as ${user.username}` : 'Sign in'} aria-label={user ? 'Account' : 'Sign in'} onClick={() => setShowAccount(true)}>
           <CircleUser size={16} />
           <span className="hidden 2xl:inline max-w-[100px] truncate">{user ? user.username : 'Sign in'}</span>
-        </button>
+        </button>}
       </div>
 
       {showAccount && <AccountDialog onClose={() => setShowAccount(false)} />}

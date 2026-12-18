@@ -6,6 +6,7 @@ import {
   covers, expression, kmap, minimize, mintermsOf, truthTable,
   type Implicant, type TruthTable,
 } from '../../analysis/logic';
+import { demo } from '../../demo/mode';
 
 const GROUP_COLORS = ['#2b55d4', '#c2410c', '#0f766e', '#9d174d', '#6d28d9', '#a16207', '#0369a1', '#4d7c0f'];
 
@@ -53,12 +54,12 @@ export function AnalyzePanel() {
           {table.outputs[output].label} = {expression(terms, names)}
         </p>
         <p className="text-[11px] text-[var(--muted)]">· means AND, + means OR, ′ means NOT. This is the shortest sum-of-products form found.</p>
-        <button
+        {!demo() && <button
           className="btn btn-outline"
           onClick={() => useUiStore.getState().askTutor(`Explain why ${table.outputs[output].label} = ${expression(terms, names)} for my circuit.`)}
         >
           Ask the tutor why
-        </button>
+        </button>}
       </section>
 
       <KarnaughMap table={table} output={output} terms={terms} />

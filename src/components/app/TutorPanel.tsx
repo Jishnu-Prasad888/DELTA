@@ -10,13 +10,14 @@ import { deserializeNetlist } from '../../model/netlist';
 import { applyEdit, insertBeside } from '../../model/merge';
 import { describeFocus } from '../../tutor/focus';
 import { AI_PROXY_URL } from '../../services/aiProxy';
+import { demo } from '../../demo/mode';
 
 export function TutorPanel() {
   const chat = useChatStore();
   const draft = useUiStore((s) => s.draft);
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const waiting = chat.busyId !== null && chat.busyId === chat.currentId;
   const graph = useStore((s) => s.graph);
   const focus = useUiStore((s) => s.focus);
@@ -40,7 +41,9 @@ export function TutorPanel() {
   }, [draft]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
+    // Not scrollIntoView, which would also scroll a page that embeds the app.
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
   }, [chat.messages.length, waiting]);
 
   const submit = (value = text) => {
@@ -79,7 +82,7 @@ export function TutorPanel() {
         <button className="btn btn-icon" title="New chat" onClick={() => { chat.newChat(); inputRef.current?.focus(); }}><SquarePen size={15} /></button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-4">
+      <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-4">
         {chat.online === false && <Offline />}
         {chat.messages.length === 0 && <Welcome onAsk={submit} disabled={chat.online === false} />}
         {chat.messages.map((m) =>
@@ -100,9 +103,9 @@ export function TutorPanel() {
           </div>
         )}
         {chat.error && last?.role !== 'user' && <p role="alert" style={{ color: 'var(--danger)' }}>{chat.error}</p>}
-        <div ref={endRef} />
       </div>
 
+      {demo() ? <DemoComposer onAsk={submit} busy={chat.busyId !== null} onStop={chat.cancel} /> : (
       <div className="p-2 border-t border-[var(--border)] shrink-0">
         <div className="rounded-lg border border-[var(--border)] focus-within:border-[var(--accent)] bg-[var(--panel)]">
           {attached && (
@@ -145,18 +148,36 @@ export function TutorPanel() {
           </div>
         </div>
       </div>
+      )}
+    </div>
+  );
+}
+
+/** The demo's stand-in for the message box: its questions, answered in advance. */
+function DemoComposer({ onAsk, busy, onStop }: { onAsk: (q: string) => void; busy: boolean; onStop: () => void }) {
+  return (
+    <div className="p-2 border-t border-[var(--border)] shrink-0 space-y-1.5">
+      <div className="flex items-center justify-between gap-2 min-h-8">
+        <p className="text-[11px] text-[var(--muted)]">Demo tutor: pick a question. Answers are written in advance.</p>
+        {busy && <button className="btn btn-outline btn-icon" title="Stop" onClick={onStop}><Square size={13} /></button>}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {demo()!.questions.map((q) => (
+          <button key={q} className="btn btn-outline !h-auto py-1.5 !whitespace-normal text-left" disabled={busy} onClick={() => onAsk(q)}>{q}</button>
+        ))}
+      </div>
     </div>
   );
 }
 
 function Welcome({ onAsk, disabled }: { onAsk: (q: string) => void; disabled: boolean }) {
   const empty = useStore((s) => s.graph.componentOrder.length === 0);
-  const questions = empty
+  const questions = demo() ? [] : empty
     ? ['Build me a half adder and explain it', 'Where should I start with logic gates?', 'Show me how a circuit can remember a bit']
     : ['Explain what this circuit does', 'Why do the outputs have these values right now?', 'Is there a simpler way to build this?'];
   return (
     <div className="space-y-3">
-      <p className="leading-relaxed text-[var(--muted)]">Ask anything about the circuit on the canvas. The tutor sees its wiring and the current signal values.</p>
+      <p className="leading-relaxed text-[var(--muted)]">{demo() ? 'Pick a question below. In DELTA itself you can ask anything, and the tutor sees your wiring and the live signal values.' : 'Ask anything about the circuit on the canvas. The tutor sees its wiring and the current signal values.'}</p>
       <div className="flex flex-col items-start gap-1.5">
         {questions.map((q) => (
           <button key={q} className="btn btn-outline !h-auto py-1.5 !whitespace-normal text-left" disabled={disabled} onClick={() => onAsk(q)}>{q}</button>

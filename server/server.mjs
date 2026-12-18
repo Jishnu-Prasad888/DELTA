@@ -256,7 +256,8 @@ export function createServer({
     const isFile = (p) => {
       try { return statSync(p).isFile(); } catch { return false; }
     };
-    let file = path.join(DIST, path.normalize(decodeURIComponent(url.pathname)));
+    const wanted = url.pathname === "/landing" || url.pathname === "/landing/" ? "/landing.html" : url.pathname;
+    let file = path.join(DIST, path.normalize(decodeURIComponent(wanted)));
     if (!file.startsWith(DIST + path.sep) || !isFile(file)) file = path.join(DIST, "index.html");
     if (!isFile(file)) return send(res, 404, { error: "Build the app first: npm run build" });
     res.writeHead(200, {
